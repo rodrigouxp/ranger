@@ -1,0 +1,24 @@
+{
+  "nome": "commons_chain2",
+  "repo": "https://github.com/apache/commons-chain",
+  "subdirs": ["api/src/main/java", "base/src/main/java"],
+  "itens": [
+    {
+      "padrao": "chain_of_responsibility",
+      "nivel": "conferido",
+      "variante": "lista",
+      "classes": ["Command", "Chain", "ChainBase", "Filter", "Processing"],
+      "observacao": "ChainBase.execute percorre os comandos até um devolver algo diferente de CONTINUE, e depois chama postprocess dos Filter em ordem inversa."
+    },
+    {
+      "padrao": "composite",
+      "nivel": "provavel",
+      "classes": ["Chain", "Command", "ChainBase"],
+      "observacao": "Chain é ela mesma um Command que contém Commands (Chain estende Command, confirmado no código)."
+    },
+    {"padrao": "facade", "nivel": "negativo_esperado", "classes": [], "observacao": "Nenhum no escopo."},
+    {"padrao": "state", "nivel": "negativo_esperado", "classes": [], "observacao": "Nenhum no escopo."},
+    {"padrao": "observer", "nivel": "negativo_esperado", "classes": [], "observacao": "Nenhum no escopo."},
+    {"padrao": "decorator", "nivel": "negativo_esperado", "classes": [], "observacao": "Nenhum no escopo."}
+  ]
+}
