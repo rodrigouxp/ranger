@@ -31,7 +31,7 @@ Você recebe a árvore de arquivos, dicas por regex e os CANDIDATOS achados por 
 `padrão | id | tipos | pontos`. Cada candidato custa uma chamada de LLM, então o orçamento é limitado.
 Devolva:
 - project_hint: 1 frase com o tipo de projeto e a stack.
-- patterns: os patterns que valem investigar (só os que têm candidatos).
+- patterns: os patterns que valem investigar (só os que têm candidatos), com o nome da primeira coluna (ex.: Chain of Responsibility).
 - candidate_ids: os ids dos candidatos a analisar, copiados EXATAMENTE da lista, no máximo {{max_candidatos}} por pattern.
   Se um pattern tem {{max_candidatos}} candidatos ou menos, devolva todos. Se tem mais, priorize pelos pontos e pelo nome.
 - files: lista vazia."""

@@ -18,7 +18,7 @@ from relatorio import (_agrupar, cards_dos_resultados, classes_fora_dos_resultad
                        narrativa_deterministica, texto_dos_achados)
 from repository import Repository, truncate
 from state import AnalyzerInput, BatchAnalysis, DetectorInput, DocState, PADROES, Plan, Review
-from verificador import Verificador
+from verificador import SYSTEM_PROMPT as PROMPT_VERIFICADOR, Verificador
 
 # ==== [Orçamento por chamada] ====
 # No plano gratuito da Groq cada modelo aceita ~8000 tokens/min somando entrada e saída (com o
@@ -457,7 +457,9 @@ class DocAgents:
 
     def _vocabulario(self, confirmados: list) -> set:
         """Palavras CamelCase aceitas no texto mesmo que não sejam classes: nomes dos patterns e dos papéis."""
-        palavras = {"JavaScript", "TypeScript", "GitHub"}
+        palavras = {"JavaScript", "TypeScript", "GitHub", "List", "Map", "Set", "Collection", "Iterator", "Iterable", "Object",
+                    "String", "Optional", "Deque", "Queue", "ArrayList", "HashMap", "LinkedList", "CopyOnWriteArrayList",
+                    "Exception", "Throwable", "Runnable", "Comparable", "Class", "Void"}   # tipos comuns do JDK, não são do projeto
         for nome in PADROES.values():
             palavras |= {nome.replace(" ", ""), *nome.split()}
         for r in confirmados:
@@ -503,7 +505,7 @@ class DocAgents:
             if cand.pre_resultado is None:
                 detector = self.detectors[cid.split(":")[0]]
                 analyzer += detector.estimar_tokens([cand])["entrada"] + self.client.max_tokens_saida
-                verificador += len(cand.evidencia_bruta()) // 4 + 250 + 100
+                verificador += (len(PROMPT_VERIFICADOR) + len(cand.evidencia_bruta())) // 4 + 100
         n = len(plano["candidate_ids"])
         planner = 0
         if self.use_planner:
@@ -594,6 +596,6 @@ def format_hints(hints: dict[str, list[str]]) -> str:
 
 # candidatos do pré-filtro estático, um por linha: `padrão | id | tipos | pontos` (os já decididos sem LLM não entram)
 def format_candidates(candidates: dict[str, list[dict]]) -> str:
-    lines = [f"{nome} | {c['id']} | {', '.join(c['tipos'][:4])} | {c['pontuacao']:g}"
+    lines = [f"{PADROES[nome]} | {c['id']} | {', '.join(c['tipos'][:4])} | {c['pontuacao']:g}"
              for nome, lista in candidates.items() for c in lista if not c["pre"]]
     return truncate("\n".join(lines), CANDIDATES_CHARS) if lines else "(nenhum)"
