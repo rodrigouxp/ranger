@@ -474,6 +474,15 @@ class DocAgents:
             avisos += [a for a in (fonte_de_avisos.avisos if fonte_de_avisos else []) if a not in avisos]
         return montar_relatorio(parametros, self._escopo(), por_padrao, self.client.uso, avisos, self.client.limite_atingido)
 
+    # ==== [Só detecção] ====
+    # scanner + planner + analyzer em sequência, sem writer nem reviewer: usado por avaliar.py --so_deteccao
+    def detect_only(self) -> dict:
+        estado = self.scanner({})
+        estado.update(self.planner(estado))
+        for cid in estado["candidate_ids"]:
+            self._analisar_candidato(cid)
+        return {"cards": [], "patterns": estado["patterns"], "candidate_ids": estado["candidate_ids"]}
+
     # ==== [Modo --dry_run] ====
     # Scanner + plano determinístico + estimativa de tokens por nó. Nenhuma chamada de LLM.
     def dry_run(self) -> dict:

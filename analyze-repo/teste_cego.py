@@ -24,7 +24,7 @@ import tempfile
 from class_index import ClassIndex
 from detectors import DETECTORS
 from llm_client import ErroLLM
-from main_antigo import Orchestrator
+from main import executar_pipeline
 from fonte_repositorio import RepositoryError, abrir_repositorio
 
 REGEX_PACOTE = re.compile(r"^\s*package\s+([\w.]+)\s*;", re.M)
@@ -81,11 +81,11 @@ def classes_por_padrao(relatorio: dict, volta: dict) -> dict:
 
 
 def rodar(repo, subdirs, args) -> dict:
-    return Orchestrator(
-        repo=repo, subdirs=subdirs, padroes=[p for p in args.padroes.split(",") if p],
+    return executar_pipeline(
+        repo, subdirs, [p for p in args.padroes.split(",") if p],
         usar_verificador=not args.sem_verificador, max_tokens_total=args.max_tokens_total,
-        cache_dir=args.cache_dir, callback=lambda a, e, c: print(f"[{a}] {e} ({c})", file=sys.stderr),
-    ).executar()
+        cache_dir=args.cache_dir, so_deteccao=args.so_deteccao,
+    )["relatorio"]
 
 
 def main(argv=None) -> int:
@@ -98,6 +98,7 @@ def main(argv=None) -> int:
     p.add_argument("--padroes", default=",".join(DETECTORS))
     p.add_argument("--nivel", choices=["pacotes", "tipos"], default="pacotes")
     p.add_argument("--sem_verificador", action="store_true")
+    p.add_argument("--so_deteccao", action="store_true", help="pula writer e reviewer: só scanner, planner e analyzer")
     p.add_argument("--max_tokens_total", type=int, default=None)
     p.add_argument("--cache_dir", default=None)
     args = p.parse_args(argv)

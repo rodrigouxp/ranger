@@ -119,6 +119,8 @@ def main(argv=None) -> int:
     p.add_argument("--relatorio", help="relatório JSON já gerado (exige um único --gabarito). Sem isso, o programa é executado.")
     p.add_argument("--padroes", default=",".join(DETECTORS), help="padrões a executar (ignorado com --relatorio)")
     p.add_argument("--sem_verificador", action="store_true")
+    p.add_argument("--sem_planner", action="store_true", help="plano determinístico, sem LLM no planner")
+    p.add_argument("--so_deteccao", action="store_true", help="pula writer e reviewer (só scanner, planner e analyzer): gasta menos tokens")
     p.add_argument("--max_tokens_total", type=int, default=None)
     p.add_argument("--cache_dir", default=None)
     args = p.parse_args(argv)
@@ -128,19 +130,18 @@ def main(argv=None) -> int:
         print("Erro: --relatorio exige exatamente um --gabarito.", file=sys.stderr)
         return 2
 
-    from main_antigo import Orchestrator  # importado aqui para o --relatorio funcionar sem dependências de LLM
+    from main import executar_pipeline  # importado aqui para o --relatorio funcionar sem dependências de LLM
     for caminho in caminhos:
         gabarito = carregar(caminho)
         try:
             if args.relatorio:
                 relatorio = carregar(args.relatorio)
             else:
-                orquestrador = Orchestrator(
-                    repo=gabarito["repo"], subdirs=gabarito["subdirs"], padroes=[x for x in args.padroes.split(",") if x],
-                    usar_verificador=not args.sem_verificador, max_tokens_total=args.max_tokens_total, cache_dir=args.cache_dir,
-                    callback=lambda agente, etapa, contagem: print(f"[{agente}] {etapa} ({contagem})", file=sys.stderr),
-                )
-                relatorio = orquestrador.executar()
+                relatorio = executar_pipeline(
+                    gabarito["repo"], gabarito["subdirs"], [x for x in args.padroes.split(",") if x],
+                    usar_verificador=not args.sem_verificador, usar_planner=not args.sem_planner,
+                    max_tokens_total=args.max_tokens_total, cache_dir=args.cache_dir, so_deteccao=args.so_deteccao,
+                )["relatorio"]
         except (RepositoryError, ErroLLM, ValueError) as erro:
             print(f"Erro: {erro}", file=sys.stderr)
             return 2

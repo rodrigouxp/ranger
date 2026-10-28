@@ -34,14 +34,14 @@ def executar_pipeline(repo: str, subdirs=(), padroes=None, *, analyzer: str = "d
                       usar_planner: bool = True, max_tokens_total: int | None = None, dry_run: bool = False,
                       max_candidatos: int = 15, concorrencia: int = 1, limite_arquivos: int = 500,
                       cache_dir: str | None = None, max_files: int = 20, max_revisions: int = 2,
-                      forcar_revisao: int = 0, callback=None) -> dict:
+                      forcar_revisao: int = 0, callback=None, so_deteccao: bool = False) -> dict:
     """Roda scanner -> planner -> analyzer -> writer -> reviewer. Devolve {relatorio, document, cards, ...}."""
     padroes = list(padroes) if padroes else list(DETECTORS)
     desconhecidos = [p for p in padroes if p not in DETECTORS]
     if desconhecidos:
         raise ValueError(f"Padrão(ões) desconhecido(s): {', '.join(desconhecidos)}. Disponíveis: {', '.join(DETECTORS)}")
-    if dry_run and analyzer != "detectores":
-        raise ValueError("--dry_run só existe no modo --analyzer detectores.")
+    if (dry_run or so_deteccao) and analyzer != "detectores":
+        raise ValueError("--dry_run e --so_deteccao só existem no modo --analyzer detectores.")
 
     cache = cache_dir or os.environ.get("CACHE_DIR") or PASTA_CACHE_PADRAO
     client = LLMClient(cache_dir=cache, max_tokens_total=max_tokens_total)
@@ -73,9 +73,12 @@ def executar_pipeline(repo: str, subdirs=(), padroes=None, *, analyzer: str = "d
             relatorio["plano"] = estimativa["plano"]
             return {"relatorio": relatorio, "document": None, "cards": [], "approved": None, "revision": 0}
 
-        app = build_graph(agents)
-        initial_state = {"cards": [], "usage": [], "revision": 0, "feedback": "", "analyzed": []}
-        result = app.invoke(initial_state, config={"max_concurrency": concorrencia, "recursion_limit": 50})
+        if so_deteccao:    # avaliação: pula writer e reviewer (os mesmos nós scanner, planner e analyzer)
+            result = agents.detect_only()
+        else:
+            result = build_graph(agents).invoke(
+                {"cards": [], "usage": [], "revision": 0, "feedback": "", "analyzed": []},
+                config={"max_concurrency": concorrencia, "recursion_limit": 50})
         relatorio = agents.build_report(parametros)
         relatorio["pipeline"] = {"aprovado": result.get("approved"), "revisoes": result.get("revision", 0),
                                  "plano": {"patterns": result.get("patterns", []), "candidate_ids": result.get("candidate_ids", [])}}
