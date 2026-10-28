@@ -26,8 +26,24 @@ FORMATO_SAIDA = (
 )
 
 
+# Definição e critérios de cada padrão, guardados quando o system_prompt do detector é montado.
+# É a ÚNICA fonte desses textos: o prompts.py (fichas, planner, reviewer) lê daqui em vez de repetir.
+DEFINICOES = {}
+
+
+def criterios_dos_padroes(nomes=None) -> str:
+    """Texto com a definição e os critérios dos padrões, para os prompts dos outros agentes."""
+    linhas = []
+    for nome, (definicao, criterios) in DEFINICOES.items():
+        if nomes is None or nome in nomes:
+            linhas.append(f"- {nome}: {definicao}")
+            linhas += [f"  {i}. {c}" for i, c in enumerate(criterios, 1)]
+    return chr(10).join(linhas)
+
+
 def montar_system_prompt(nome: str, definicao: str, criterios: list, variantes: str = "") -> str:
     """Monta o system prompt FIXO do detector (mesmo texto em toda chamada, para aproveitar cache de prompt)."""
+    DEFINICOES[nome] = (definicao, list(criterios))
     linhas = [
         "Você é um detector de padrões de projeto. Analise APENAS o outline recebido "
         "(tipos, campos, assinaturas); não invente classes.",
@@ -59,14 +75,19 @@ class PatternDetector(ABC):
     def candidatos(self, index) -> list:
         """Candidatos (lista de Candidato) ordenados do mais para o menos suspeito. Sem LLM."""
 
-    def selecionar(self, index) -> list:
-        """Candidatos efetivamente analisados: sem repetição e limitados a max_candidatos."""
+    def unicos(self, index) -> list:
+        """Todos os candidatos, sem repetição, do mais para o menos suspeito (ainda sem o corte de max_candidatos)."""
         vistos, unicos = set(), []
-        for c in sorted(self.candidatos(index), key=lambda c: -c.pontuacao):
+        for c in sorted(self.candidatos(index), key=lambda c: (-c.pontuacao, c.id)):
             chave = (frozenset(c.tipos), c.pre_resultado is not None)
             if chave not in vistos:
                 vistos.add(chave)
                 unicos.append(c)
+        return unicos
+
+    def selecionar(self, index) -> list:
+        """Candidatos efetivamente analisados: sem repetição e limitados a max_candidatos."""
+        unicos = self.unicos(index)
         # O limite vale só para candidatos que gastam LLM; os pré-decididos são de graça e ficam todos.
         com_llm = [c for c in unicos if c.pre_resultado is None][: self.max_candidatos]
         return com_llm + [c for c in unicos if c.pre_resultado is not None]
@@ -136,6 +157,25 @@ class PatternDetector(ABC):
 
     # ---------- fluxo completo ----------
 
+    def analisar(self, cand: Candidato, llm) -> Result:
+        """Analisa UM candidato: devolve o pré-resultado, ou uma chamada de LLM convertida em Result.
+
+        Levanta LimiteDeTokensAtingido; quem chama decide o que fazer. É o que o nó analyzer do grafo usa (um por Send).
+        """
+        if cand.pre_resultado is not None:      # já decidido pelo pré-filtro, sem gastar tokens
+            return cand.pre_resultado
+        dado = llm.perguntar_json(
+            self.nome, self.versao_prompt, self.system_prompt,
+            self.mensagem_usuario(cand), self._validador(cand),
+        )
+        if dado is None:
+            self.avisos.append(f"{self.nome}: candidato {cand.id} descartado (resposta inválida).")
+            return Result(
+                padrao=self.nome, encontrado=False, candidato_id=cand.id, classes=[],
+                motivo_descarte="resposta da LLM inválida ou falha na chamada", candidato=cand,
+            )
+        return self.converter(cand, dado)
+
     def detect(self, index, llm, emitir=None) -> list:
         """Roda o detector: pré-filtro -> uma chamada de LLM por candidato -> lista de Result."""
         emitir = emitir or (lambda *a: None)
@@ -144,26 +184,12 @@ class PatternDetector(ABC):
 
         resultados = []
         for i, cand in enumerate(cands, 1):
-            if cand.pre_resultado is not None:      # já decidido pelo pré-filtro, sem gastar tokens
-                resultados.append(cand.pre_resultado)
-                continue
             try:
-                dado = llm.perguntar_json(
-                    self.nome, self.versao_prompt, self.system_prompt,
-                    self.mensagem_usuario(cand), self._validador(cand),
-                )
+                resultados.append(self.analisar(cand, llm))
             except LimiteDeTokensAtingido:
                 self.interrompido = True
                 self.nao_analisados = sum(1 for c in cands[i - 1:] if c.pre_resultado is None)
                 self.avisos.append(f"{self.nome}: limite de tokens atingido; {self.nao_analisados} candidatos ficaram sem análise.")
                 break
-            if dado is None:
-                resultados.append(Result(
-                    padrao=self.nome, encontrado=False, candidato_id=cand.id, classes=[],
-                    motivo_descarte="resposta da LLM inválida ou falha na chamada", candidato=cand,
-                ))
-                self.avisos.append(f"{self.nome}: candidato {cand.id} descartado (resposta inválida).")
-            else:
-                resultados.append(self.converter(cand, dado))
             emitir(f"detector:{self.nome}", "analisados", i)
         return resultados
