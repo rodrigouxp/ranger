@@ -43,21 +43,24 @@ HINT_EXTENSIONS = {".py", ".java", ".js", ".ts", ".tsx", ".jsx", ".gradle", ".pr
 
 class Repository:
 
-    def __init__(self, root_dir: str):
+    # subdirs: se informado, o scan olha só essas subpastas (os caminhos continuam relativos a root_dir)
+    def __init__(self, root_dir: str, subdirs: list[str] | None = None):
         self.root_dir = root_dir
+        self.subdirs = [s.replace("\\", "/").strip("/") for s in (subdirs or []) if s.strip("/\\")]
 
     # caminho relativo -> tamanho de todos os arquivos relevantes
     def scan(self) -> dict[str, int]:
         files = {}
-        for dirpath, dirnames, filenames in os.walk(self.root_dir):
-            dirnames[:] = [d for d in dirnames if d not in IGNORE_DIRS and not d.startswith(".")]
-            for fname in filenames:
-                if (fname in IGNORE_FILES or not fname.endswith(CODE_EXTENSIONS)
-                        or ".min." in fname or TEST_FILE.search(fname)):
-                    continue
-                full = os.path.join(dirpath, fname)
-                rel = os.path.relpath(full, self.root_dir).replace(os.sep, "/")
-                files[rel] = os.path.getsize(full)
+        for start in [os.path.join(self.root_dir, s) for s in self.subdirs] or [self.root_dir]:
+            for dirpath, dirnames, filenames in os.walk(start):
+                dirnames[:] = [d for d in dirnames if d not in IGNORE_DIRS and not d.startswith(".")]
+                for fname in filenames:
+                    if (fname in IGNORE_FILES or not fname.endswith(CODE_EXTENSIONS)
+                            or ".min." in fname or TEST_FILE.search(fname)):
+                        continue
+                    full = os.path.join(dirpath, fname)
+                    rel = os.path.relpath(full, self.root_dir).replace(os.sep, "/")
+                    files[rel] = os.path.getsize(full)
         return dict(sorted(files.items()))
 
     # lê o arquivo já compactado: sem comentários, sem linhas em branco e truncado
