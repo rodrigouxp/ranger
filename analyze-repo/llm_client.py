@@ -96,7 +96,8 @@ class LLMClient:
         # Os detectors podem usar um modelo mais barato; o verificador (poucas chamadas) fica com o forte.
         self.modelo_detector = os.environ.get("LLM_MODEL_DETECTOR") or self.modelo
         self.chave = chave or os.environ.get("GROQ_API_KEY")
-        self.cache_dir = os.path.join(cache_dir or os.environ.get("CACHE_DIR") or PASTA_CACHE_PADRAO, "llm")
+        self.cache_dir_base = cache_dir or os.environ.get("CACHE_DIR") or PASTA_CACHE_PADRAO   # índice, llm e fichas ficam dentro dela
+        self.cache_dir = os.path.join(self.cache_dir_base, "llm")
         self.max_tokens_total = max_tokens_total
         self.max_tokens_saida = max_tokens_saida or int(os.environ.get("LLM_MAX_TOKENS_SAIDA") or 300)
         self.max_retries = int(os.environ.get("LLM_MAX_RETRIES") or 8)

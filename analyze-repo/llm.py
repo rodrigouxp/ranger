@@ -10,11 +10,16 @@ MODEL_FAST = os.getenv("LLM_MODEL_FAST", "openai/gpt-oss-20b")
 # Planner/reviewer usam temperatura baixa (decisão), o writer um pouco mais (redação).
 def build_models() -> dict:
     return {
-        "planner": _model(MODEL, 0.0),
+        "planner": _model(MODEL_FAST, 0.0),    # só prioriza candidatos: a LLM barata basta
         "analyzer": _model(MODEL_FAST, 0.0),
         "writer": _model(MODEL, 0.4),
         "reviewer": _model(MODEL, 0.1),
     }
+
+
+# Nome do modelo de cada nó (usado pelo limitador de tokens/min e pela chave do cache)
+def model_names() -> dict:
+    return {"planner": MODEL_FAST, "analyzer": MODEL_FAST, "writer": MODEL, "reviewer": MODEL}
 
 
 def _model(name: str, temperature: float):
