@@ -8,17 +8,19 @@ SUPERTIPOS_IGNORADOS = {"Serializable", "Cloneable", "Object", "Comparable"}
 
 class DecoratorDetector(PatternDetector):
     nome = "decorator"
-    versao_prompt = "decorator-v1"
+    versao_prompt = "decorator-v2"
+    variantes_validas = ("decorator", "proxy")
     system_prompt = montar_system_prompt(
         "decorator",
         "Um tipo implementa a interface X, guarda um objeto X e repassa as chamadas a ele "
         "ACRESCENTANDO comportamento antes ou depois.",
         [
             "O tipo implementa/estende X e tem um campo do tipo X.",
-            "Os métodos repassam ao campo e fazem algo a mais (instr maior que 1, efeitos extras).",
-            "Se só repassa, ou só controla acesso/cria sob demanda, é proxy.",
+            "Decorator: os métodos da interface X fazem algo além de repassar (efeito antes/depois, transformação).",
+            "Proxy: quase todos os métodos da interface só repassam (instr=1), mesmo com inicialização "
+            "preguiçosa, troca do alvo ou lógica só em métodos auxiliares.",
         ],
-        'Variante: "decorator" se acrescenta comportamento; "proxy" se só repassa (então encontrado=false).',
+        'Variante: "decorator" ou "proxy" (proxy implica encontrado=false).',
     )
 
     def candidatos(self, index) -> list:

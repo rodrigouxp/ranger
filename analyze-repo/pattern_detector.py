@@ -77,6 +77,7 @@ class PatternDetector(ABC):
         return Candidato(
             id=f"{self.nome}:{central.nome}{sufixo}",
             tipos=[t.nome for t in grupo],
+            arquivos={t.nome: t.arquivo for t in grupo},
             outline=index.renderizar_grupo(grupo),
             trechos=trechos or [],
             pontuacao=pontuacao,
@@ -106,10 +107,12 @@ class PatternDetector(ABC):
                 confianca = min(1.0, max(0.0, float(dado.get("confianca", 0))))
             except (TypeError, ValueError):
                 confianca = 0.0
+            # variante fora da lista do detector (ou qualquer uma, se a lista é vazia) vira None: a LLM não inventa nomes
             variante = dado.get("variante")
+            variante = str(variante) if str(variante) in self.variantes_validas else None
             return {
                 "encontrado": dado["encontrado"],
-                "variante": str(variante) if variante else None,
+                "variante": variante,
                 "papeis": papeis,
                 "evidencia": str(dado.get("evidencia", ""))[:400],
                 "confianca": confianca,

@@ -118,3 +118,49 @@ def formatar_texto(rel: dict) -> str:
         linhas.append("\nAVISOS")
         linhas += [f"  - {a}" for a in rel["avisos"]]
     return "\n".join(linhas)
+
+
+def formatar_markdown(rel: dict) -> str:
+    """Relatório em Markdown (sem LLM): uma seção por padrão, com a tabela Papel | Classe | Arquivo."""
+    esc = rel["escopo"]
+    linhas = [
+        "# Padrões de projeto encontrados",
+        "",
+        f"Repositório: {rel['repo']}  ",
+        f"Escopo: {', '.join(esc['subdirs']) or '(raiz)'} ({esc['arquivos_lidos']} arquivos, {esc['tipos_indexados']} tipos)",
+        "",
+    ]
+    for padrao in rel["parametros"]["padroes"]:
+        linhas.append(f"## {padrao}")
+        encontrados = [p for p in rel["padroes_confirmados"] if p["padrao"] == padrao]
+        if not encontrados:
+            linhas += ["", "Não encontrado nos arquivos analisados.", ""]
+        for p in encontrados:
+            variante = f", variante {p['variante']}" if p["variante"] else ""
+            verificacao = "verificado" if p["verificado"] else "sem verificador"
+            linhas += [
+                "",
+                f"Confiança {p['confianca']:.2f}{variante} ({verificacao}). {p['evidencia']}",
+                "",
+                "| Papel | Classe | Arquivo |",
+                "|---|---|---|",
+            ]
+            for classe, papel in p["papeis"].items():
+                linhas.append(f"| {papel} | `{classe}` | `{p['arquivos'].get(classe, '')}` |")
+            if p["motivo_verificacao"]:
+                linhas += ["", f"Verificador: {p['motivo_verificacao']}"]
+            linhas.append("")
+        rejeitados = [p for p in rel["rejeitados_pelo_verificador"] if p["padrao"] == padrao]
+        for p in rejeitados:
+            linhas.append(f"- Rejeitado pelo verificador: {', '.join(p['classes'])}. {p['motivo_verificacao']}")
+        if rejeitados:
+            linhas.append("")
+    total = rel["tokens"]["total"]
+    linhas += [
+        "## Tokens",
+        "",
+        f"Entrada {total['entrada']}, saída {total['saida']}, chamadas {total['chamadas']}, respostas do cache {total['chamadas_cache']}.",
+    ]
+    if rel["avisos"]:
+        linhas += ["", "## Avisos", ""] + [f"- {a}" for a in rel["avisos"]]
+    return "\n".join(linhas) + "\n"

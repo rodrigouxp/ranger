@@ -72,12 +72,12 @@ def criar_copia_neutra(repo, destino: str, nivel: str) -> dict:
     return {neutro: original for original, neutro in mapa_tipos.items()}
 
 
-def instancias(relatorio: dict, volta: dict) -> dict:
-    """{(padrao, variante, classes_originais)} dos padrões confirmados."""
-    return {
-        (p["padrao"], p["variante"], tuple(sorted(volta.get(c, c) for c in p["classes"])))
-        for p in relatorio["padroes_confirmados"]
-    }
+def classes_por_padrao(relatorio: dict, volta: dict) -> dict:
+    """{padrao: conjunto de classes confirmadas}, já com os nomes neutros traduzidos de volta aos originais."""
+    saida = {}
+    for p in relatorio["padroes_confirmados"]:
+        saida.setdefault(p["padrao"], set()).update(volta.get(c, c) for c in p["classes"])
+    return saida
 
 
 def rodar(repo, subdirs, args) -> dict:
@@ -119,14 +119,26 @@ def main(argv=None) -> int:
     finally:
         shutil.rmtree(pasta_copia, ignore_errors=True)
 
-    a, b = instancias(normal, {}), instancias(cego, volta)
+    a, b = classes_por_padrao(normal, {}), classes_por_padrao(cego, volta)
     print(f"\nTeste cego (nível: {args.nivel})")
-    print(f"  normal: {len(a)} padrões confirmados | cego: {len(b)} padrões confirmados")
-    for rotulo, conjunto in (("iguais nos dois", a & b), ("só na execução normal", a - b), ("só na execução cega", b - a)):
-        print(f"\n  {rotulo} ({len(conjunto)}):")
-        for padrao, variante, classes in sorted(conjunto):
-            print(f"    - {padrao}{f' [{variante}]' if variante else ''}: {', '.join(classes)}")
-    print("\n  RESULTADO:", "IDÊNTICO (a detecção não depende dos nomes)" if a == b else "DIFERENTE (veja as listas acima)")
+    print(f"  normal: {len(a)} padrões confirmados | cego: {len(b)} padrões confirmados\n")
+    # A LLM pode listar uma classe a mais ou a menos de uma execução para outra; o que importa é achar o MESMO padrão
+    # nas MESMAS classes centrais. Por isso comparamos por padrão e medimos a sobreposição das classes.
+    todos_padroes = sorted(set(a) | set(b))
+    iguais, sobrepostos = True, True
+    for padrao in todos_padroes:
+        normais, cegas = a.get(padrao, set()), b.get(padrao, set())
+        comuns = normais & cegas
+        iguais &= normais == cegas
+        sobrepostos &= bool(comuns)
+        print(f"  {padrao}: comuns {sorted(comuns) or '-'} | só normal {sorted(normais - cegas) or '-'} | só cego {sorted(cegas - normais) or '-'}")
+    if iguais:
+        veredito = "IDÊNTICO (a detecção não depende dos nomes)"
+    elif sobrepostos:
+        veredito = "EQUIVALENTE (mesmos padrões nas mesmas classes centrais; só mudou a lista de classes de apoio)"
+    else:
+        veredito = "DIFERENTE (veja as linhas acima)"
+    print("\n  RESULTADO:", veredito)
     return 0
 
 

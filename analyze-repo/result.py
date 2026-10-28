@@ -8,6 +8,7 @@ class Candidato:
     id: str
     tipos: list                      # nomes simples dos tipos do grupo (o primeiro é o central)
     outline: str                     # texto enviado à LLM: nunca um arquivo inteiro
+    arquivos: dict = field(default_factory=dict)  # classe -> arquivo onde ela está declarada
     trechos: list = field(default_factory=list)   # corpos de métodos, curtos (opcional)
     pontuacao: float = 0.0           # força do indício estático; ordena os candidatos
     pre_resultado: "Result | None" = None         # se preenchido, o candidato já foi decidido sem LLM
@@ -43,6 +44,7 @@ class Result:
             "variante": self.variante,
             "classes": self.classes,
             "papeis": self.papeis,
+            "arquivos": {c: self.candidato.arquivos.get(c, "") for c in self.classes} if self.candidato else {},
             "evidencia": self.evidencia,
             "confianca": self.confianca,
             "verificado": self.verificado,

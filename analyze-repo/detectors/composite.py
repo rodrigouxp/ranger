@@ -5,7 +5,7 @@ from pattern_detector import PatternDetector, montar_system_prompt
 
 class CompositeDetector(PatternDetector):
     nome = "composite"
-    versao_prompt = "composite-v1"
+    versao_prompt = "composite-v2"
     system_prompt = montar_system_prompt(
         "composite",
         "Um tipo contém uma coleção de filhos do mesmo tipo (ou da mesma interface/base) e é tratado "

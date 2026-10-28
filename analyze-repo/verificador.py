@@ -6,7 +6,7 @@ os papéis nem a confiança do detector, para não ser influenciado pelo racioc�
 from llm import LimiteDeTokensAtingido
 from result import Result
 
-VERSAO_PROMPT = "verificador-v1"
+VERSAO_PROMPT = "verificador-v2"
 
 SYSTEM_PROMPT = """Você é um revisor crítico e rigoroso de padrões de projeto. Recebe o nome de um padrão e a evidência bruta (outline de tipos, campos, assinaturas e trechos). Julgue só pela evidência; na dúvida, rejeite.
 Critérios estritos:
@@ -14,7 +14,7 @@ Critérios estritos:
 - chain_of_responsibility: handlers em sequência (campo next ou lista) e o processamento para quando um resolve.
 - observer: ouvintes registrados, removidos e notificados em laço; a coleção não é do próprio tipo.
 - state: o comportamento muda conforme o estado, representado por classes ou enum com transições. Campo int/boolean ou constantes NÃO é State.
-- decorator: implementa a interface X, guarda um X e ACRESCENTA comportamento ao repassar.
+- decorator: implementa a interface X, guarda um X e ACRESCENTA comportamento nos métodos de X. Se quase todos só repassam (instr=1), mesmo com lógica em métodos auxiliares, inicialização preguiçosa ou troca do alvo, é Proxy: rejeite.
 - facade: classe que orquestra vários tipos de um subsistema atrás de poucos métodos.
 Rejeite os vizinhos: Adapter, Proxy (só repassa ou controla acesso, sem acrescentar), Builder, Factory, Template Method e Null Object NÃO contam como estes padrões.
 Variantes são aceitas (state_enum, chain em lista): confirme e cite a variante no motivo.
@@ -47,6 +47,7 @@ class Verificador:
             dado = self.llm.perguntar_json(
                 f"verificador:{resultado.padrao}", VERSAO_PROMPT, SYSTEM_PROMPT,
                 self.mensagem_usuario(resultado), _validar,
+                modelo=self.llm.modelo,  # o verificador usa o modelo forte, mesmo que os detectors usem o rápido
             )
         except LimiteDeTokensAtingido:
             resultado.motivo_verificacao = "não verificado: limite de tokens atingido"

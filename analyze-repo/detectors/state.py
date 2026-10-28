@@ -10,7 +10,8 @@ from result import Candidato, Result
 
 class StateDetector(PatternDetector):
     nome = "state"
-    versao_prompt = "state-v1"
+    versao_prompt = "state-v2"
+    variantes_validas = ("state_classico", "state_enum", "flag_de_estado")
     system_prompt = montar_system_prompt(
         "state",
         "Um contexto delega seu comportamento a um objeto de estado atual, que muda quando o estado muda.",
@@ -83,5 +84,8 @@ class StateDetector(PatternDetector):
                 motivo_descarte="flag_de_estado: campo primitivo com constantes não é o padrão State",
             )
             # candidato "pré-decidido": carrega o Result pronto, então detect() não chama a LLM para ele
-            achados.append(Candidato(id=resultado.candidato_id, tipos=[tipo.nome], outline="", pontuacao=1, pre_resultado=resultado))
+            candidato = Candidato(id=resultado.candidato_id, tipos=[tipo.nome], arquivos={tipo.nome: tipo.arquivo},
+                                  outline="", pontuacao=1, pre_resultado=resultado)
+            resultado.candidato = candidato
+            achados.append(candidato)
         return achados

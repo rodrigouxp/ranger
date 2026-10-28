@@ -8,7 +8,8 @@ from pattern_detector import PatternDetector, montar_system_prompt
 
 class ChainOfResponsibilityDetector(PatternDetector):
     nome = "chain_of_responsibility"
-    versao_prompt = "chain-v1"
+    versao_prompt = "chain-v2"
+    variantes_validas = ("encadeada", "lista")
     system_prompt = montar_system_prompt(
         "chain_of_responsibility",
         "Handlers do mesmo tipo são ligados em sequência; a requisição passa por eles até um resolvê-la.",
@@ -16,6 +17,7 @@ class ChainOfResponsibilityDetector(PatternDetector):
             "Encadeada: o tipo tem um campo do próprio tipo (ou da interface) usado como próximo.",
             "Lista: o tipo guarda coleção de handlers do mesmo contrato e a percorre em ordem.",
             "O percorrer para ou devolve quando um handler resolve (return/break ou resultado).",
+            "Em papeis, inclua toda classe do grupo que participa (handlers, filtros, enum de resultado).",
         ],
         'Variante: "encadeada" ou "lista".',
     )
