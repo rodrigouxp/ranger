@@ -1,16 +1,20 @@
-"""Cliente de LLM (Groq) usado por detectors e verificador.
+"""Cliente de LLM (Groq) usado por detectors e verificador, e livro-caixa de tokens de TODOS os nós.
 
 Cuida de: configuração por variáveis de ambiente, cache em disco, contagem de tokens,
-limite global de tokens e a regra "JSON inválido: tenta 1 vez de novo, depois descarta".
-Não usa tool calling nem loops: cada pergunta é UMA chamada.
+limite global de tokens, limite de tokens por minuto e a regra "JSON inválido: tenta 1 vez de novo,
+depois descarta". Não usa tool calling nem loops: cada pergunta é UMA chamada.
+
+O llm.py (planner, writer, reviewer) tem as próprias chamadas via LangChain, mas registra o consumo
+aqui (registrar_uso) e usa o mesmo cache e o mesmo limitador: por isso há UM contador de tokens.
 
 Variáveis de ambiente (podem ficar num arquivo .env, veja .env.example):
   GROQ_API_KEY            chave da API (obrigatória fora do --dry_run)
   LLM_MODEL               modelo forte, usado no verificador (padrão: openai/gpt-oss-120b)
-  LLM_MODEL_FAST          modelo dos detectors, que fazem a maior parte das chamadas (padrão: o mesmo de LLM_MODEL)
+  LLM_MODEL_DETECTOR      modelo dos detectors, a maior parte das chamadas (padrão: o mesmo de LLM_MODEL)
   LLM_MAX_TOKENS_SAIDA    limite de tokens da resposta (padrão: 300)
   LLM_REASONING_EFFORT    esforço de raciocínio de modelos gpt-oss (padrão: low; vazio desliga)
   LLM_MAX_RETRIES         tentativas do SDK em erro 429/5xx, esperando o tempo que a Groq pedir (padrão: 8)
+  LLM_TPM                 teto de tokens por minuto por modelo (padrão 8000, o plano gratuito da Groq; 0 desliga)
   CACHE_DIR               pasta dos caches em disco (padrão: .cache ao lado do código)
 """
 import hashlib
@@ -18,6 +22,7 @@ import json
 import os
 import re
 import threading
+import time
 
 MODELO_PADRAO = "openai/gpt-oss-120b"
 PASTA_CACHE_PADRAO = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".cache")
@@ -46,12 +51,50 @@ def extrair_json(texto: str):
     return dado if isinstance(dado, dict) else None
 
 
+class LimitadorTokens:
+    """Janela deslizante de 60 s: espera antes de uma chamada que estouraria o teto de tokens/min do modelo.
+
+    Sem isso a Groq responde 429 (ou 413, se UM pedido passar do teto) e o SDK fica repetindo. Aqui evitamos o erro.
+    """
+
+    def __init__(self, tpm=None):
+        self.tpm = int(os.environ.get("LLM_TPM") or 8000) if tpm is None else tpm
+        self._janela = {}                     # modelo -> [[instante, tokens], ...]
+        self._trava = threading.Lock()
+
+    def reservar(self, modelo: str, estimativa: int):
+        """Bloqueia até a estimativa caber na janela. Devolve a reserva, para ajustar() corrigir com o valor real."""
+        if self.tpm <= 0:
+            return None
+        estimativa = min(estimativa, self.tpm)
+        while True:
+            with self._trava:
+                agora = time.monotonic()
+                eventos = [e for e in self._janela.get(modelo, []) if agora - e[0] < 60]
+                self._janela[modelo] = eventos
+                if sum(e[1] for e in eventos) + estimativa <= self.tpm:
+                    reserva = [agora, estimativa]
+                    eventos.append(reserva)
+                    return reserva
+                espera = 60 - (agora - eventos[0][0]) + 0.3
+            time.sleep(max(0.3, espera))
+
+    @staticmethod
+    def ajustar(reserva, tokens_reais: int):
+        if reserva is not None:
+            reserva[1] = tokens_reais
+
+
+# Um só limitador para o processo: llm.py e este módulo disputam o mesmo teto por modelo.
+LIMITADOR = LimitadorTokens()
+
+
 class LLMClient:
 
     def __init__(self, modelo=None, chave=None, cache_dir=None, max_tokens_total=None, max_tokens_saida=None, usar_cache=True):
         self.modelo = modelo or os.environ.get("LLM_MODEL") or MODELO_PADRAO
         # Os detectors podem usar um modelo mais barato; o verificador (poucas chamadas) fica com o forte.
-        self.modelo_detector = os.environ.get("LLM_MODEL_FAST") or self.modelo
+        self.modelo_detector = os.environ.get("LLM_MODEL_DETECTOR") or self.modelo
         self.chave = chave or os.environ.get("GROQ_API_KEY")
         self.cache_dir = os.path.join(cache_dir or os.environ.get("CACHE_DIR") or PASTA_CACHE_PADRAO, "llm")
         self.max_tokens_total = max_tokens_total
@@ -72,6 +115,26 @@ class LLMClient:
             registro = self.uso.setdefault(rotulo, {"entrada": 0, "saida": 0, "chamadas": 0, "chamadas_cache": 0})
             for chave, valor in valores.items():
                 registro[chave] += valor
+
+    def registrar_uso(self, rotulo: str, entrada: int, saida: int, chamadas: int = 1, chamadas_cache: int = 0):
+        """Usado pelo llm.py (planner, writer, reviewer) para somar o consumo dele no mesmo contador."""
+        self._somar(rotulo, entrada=entrada, saida=saida, chamadas=chamadas, chamadas_cache=chamadas_cache)
+
+    @staticmethod
+    def no_do_rotulo(rotulo: str) -> str:
+        """Agrupa os rótulos por nó do pipeline: planner, analyzer (detectores e fichas), verificador, writer, reviewer."""
+        if rotulo.startswith("verificador"):
+            return "verificador"
+        return rotulo if rotulo in ("planner", "writer", "reviewer") else "analyzer"
+
+    def uso_por_no(self) -> dict:
+        nos = {n: {"entrada": 0, "saida": 0, "chamadas": 0, "chamadas_cache": 0}
+               for n in ("planner", "analyzer", "verificador", "writer", "reviewer")}
+        with self._trava:
+            for rotulo, u in self.uso.items():
+                for chave, valor in u.items():
+                    nos[self.no_do_rotulo(rotulo)][chave] += valor
+        return nos
 
     @property
     def tokens_usados(self) -> int:
@@ -97,6 +160,16 @@ class LLMClient:
         except (OSError, ValueError):
             return None
 
+    # Cache genérico para o llm.py (texto ou JSON). A chave inclui modelo, versão e a mensagem inteira.
+    def cache_obter(self, rotulo, modelo, versao, texto):
+        achado = self._ler_cache(self._arquivo_cache(modelo, versao, texto))
+        if achado is not None:
+            self._somar(rotulo, chamadas_cache=1)
+        return achado
+
+    def cache_gravar(self, modelo, versao, texto, valor):
+        self._gravar_cache(self._arquivo_cache(modelo, versao, texto), valor)
+
     def _gravar_cache(self, caminho, resposta):
         if not self.usar_cache:
             return
@@ -121,6 +194,7 @@ class LLMClient:
         # O raciocínio do gpt-oss conta nos tokens de saída; "low" basta para estas tarefas curtas.
         raciocinio = os.environ.get("LLM_REASONING_EFFORT", "low" if "gpt-oss" in modelo else "")
         extra = {"reasoning_effort": raciocinio} if raciocinio else {}
+        reserva = LIMITADOR.reservar(modelo, (len(system) + len(usuario)) // 3 + max_tokens)
         try:
             resposta = self._cliente.chat.completions.create(
                 model=modelo,
@@ -135,6 +209,7 @@ class LLMClient:
                 raise ErroLLM("A Groq recusou a chave de API (GROQ_API_KEY inválida ou sem permissão).")
             raise
         uso = resposta.usage
+        LIMITADOR.ajustar(reserva, (uso.prompt_tokens + uso.completion_tokens) if uso else 0)
         return (resposta.choices[0].message.content or ""), (uso.prompt_tokens if uso else 0), (uso.completion_tokens if uso else 0)
 
     def perguntar_json(self, rotulo: str, versao_prompt: str, system: str, usuario: str, validar, modelo: str | None = None):
