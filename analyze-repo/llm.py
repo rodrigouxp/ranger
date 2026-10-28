@@ -6,12 +6,13 @@ PROVIDER = os.getenv("LLM_PROVIDER", "groq")
 MODEL = os.getenv("LLM_MODEL", "openai/gpt-oss-120b")
 MODEL_FAST = os.getenv("LLM_MODEL_FAST", "openai/gpt-oss-20b")
 
-# O analyzer é o nó chamado mais vezes, então usa o modelo mais barato.
-# Planner/reviewer usam temperatura baixa (decisão), o writer um pouco mais (redação).
+# O analyzer é o nó chamado mais vezes, então usa o modelo mais barato; o verifier confere o que ele achou
+# com o modelo forte. Planner/verifier/reviewer usam temperatura baixa (decisão), o writer um pouco mais (redação).
 def build_models() -> dict:
     return {
         "planner": _model(MODEL, 0.0),
         "analyzer": _model(MODEL_FAST, 0.0),
+        "verifier": _model(MODEL, 0.0),
         "writer": _model(MODEL, 0.4),
         "reviewer": _model(MODEL, 0.1),
     }

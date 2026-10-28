@@ -156,5 +156,10 @@ def _packages(imports: list[str]) -> set[str]:
     return packages
 
 
+# pasta de um caminho relativo: cada pasta é tratada como uma instância separada de um pattern
+def folder(path: str) -> str:
+    return path.rpartition("/")[0] or "."
+
+
 def _kb(size: int) -> str:
     return f"{size / 1024:.1f}k" if size >= 1024 else f"{size}b"

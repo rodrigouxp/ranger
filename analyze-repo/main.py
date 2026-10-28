@@ -1,12 +1,13 @@
 import argparse
 import json
+import os
 from collections import defaultdict
 from pathlib import Path
 
 from dotenv import load_dotenv
 
 # Carrega o .env ao lado deste arquivo antes de importar o llm, que lê as variáveis na importação.
-# A chave vem do .env (ex.: GROQ_API_KEY ou GOOGLE_API_KEY), veja o .env.example
+# O .env traz a chave do provedor (GROQ_API_KEY ou GOOGLE_API_KEY) e, opcionalmente, REPO_PATH
 load_dotenv(Path(__file__).parent / ".env")
 
 from agents import DocAgents
@@ -14,8 +15,11 @@ from graph import build_graph
 from llm import build_models
 from repository import Repository
 
-# Repositório usado quando nenhum caminho é passado (relativo a esta pasta)
-DEFAULT_REPO = Path(__file__).parent / "../../junit4"
+# Repositório usado quando nenhum caminho é passado: REPO_PATH do .env ou o junit4 (relativo a esta pasta)
+DEFAULT_REPO = Path(__file__).parent / os.getenv("REPO_PATH", "../../junit4")
+# Cache e fichas ficam nesta pasta (ignorados pelo .gitignore), seja qual for a pasta de onde se executa
+CACHE_DIR = Path(__file__).parent / ".doc_cache"
+CARDS_FILE = Path(__file__).parent / "analise.json"
 
 
 def print_usage_report(usage: list[dict]):
@@ -51,6 +55,7 @@ agents = DocAgents(
     models=build_models(),
     max_files=args.max_files,
     max_revisions=args.max_revisions,
+    cache_dir=str(CACHE_DIR),
 )
 app = build_graph(agents)
 
@@ -62,11 +67,22 @@ if args.graph:
 initial_state = {"cards": [], "usage": [], "revision": 0, "feedback": ""}
 result = app.invoke(initial_state, config={"max_concurrency": args.concurrency, "recursion_limit": 50})
 
+# o relatório cobre uma amostra: deixa isso explícito em vez de o reviewer cobrar cobertura total
+scope = (f"> Escopo: {len(result['cards'])} de {len(result['files'])} arquivos analisados "
+         f"(amostra escolhida pelo planner; aumente com --max-files).\n\n")
+draft = scope + result["draft"]
+if result.get("diagrams"):
+    draft += f"\n\n{result['diagrams']}\n"
+if not result.get("approved"):
+    # limite de revisões atingido: o relatório sai, mas sem parecer aprovado
+    pending = "\n".join(f"> {line}" for line in result.get("feedback", "").splitlines())
+    draft = f"> **Atenção:** esta versão não foi aprovada pelo revisor. Pendências:\n{pending}\n\n{draft}"
+
 with open(args.out, "w", encoding="utf-8") as f:
-    f.write(result["draft"])
+    f.write(draft)
 
 # Fichas estruturadas (pattern, papel, arquivo, evidência, confiança) para um futuro painel de evidências
-with open("analise.json", "w", encoding="utf-8") as f:
+with open(CARDS_FILE, "w", encoding="utf-8") as f:
     json.dump(result["cards"], f, ensure_ascii=False, indent=2)
 
 print(f"\nDocumentação salva em {args.out} (aprovada: {result.get('approved')}, revisões: {result.get('revision')})")
