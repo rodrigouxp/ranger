@@ -356,7 +356,7 @@ class DocAgents:
         else:
             # 2. Parecer da LLM sobre a narrativa, que também pode pedir para rodar detectores em candidatos pendentes
             pendentes = chr(10).join(f"{c.id} ({', '.join(c.tipos)})" for c in self.pending())
-            rejeitados = "; ".join(f"{r.padrao}: {', '.join(r.classes)}" for r in self.rejected()) or "(nenhum)"
+            rejeitados = self._texto_dos_rejeitados(confirmados) or "(nenhum)"
             try:
                 review, usages = self._structured("reviewer", Review, [
                     SystemMessage(REVIEWER_DETECTORES_PROMPT),
@@ -432,6 +432,16 @@ class DocAgents:
         """Candidatos do plano que ainda não passaram pelos detectores, por pontuação."""
         return sorted((c for i, c in self.candidates.items() if i not in self.results and c.pre_resultado is None),
                       key=lambda c: (-c.pontuacao, c.id))
+
+    def _texto_dos_rejeitados(self, confirmados: list) -> str:
+        """Rejeitados, sem as classes que o MESMO pattern já confirmou em outra instância (senão o reviewer se confunde)."""
+        confirmadas = {(r.padrao, c) for r in confirmados for c in r.classes}
+        partes = []
+        for r in self.rejected():
+            novas = [c for c in r.classes if (r.padrao, c) not in confirmadas]
+            if novas:
+                partes.append(f"como {PADROES[r.padrao]}: {', '.join(novas)}")
+        return "; ".join(partes)
 
     def _ids_pedidos(self, pedidos: list[str]) -> list[str]:
         """O reviewer pode pedir um id, um tipo ou um arquivo: tudo vira ids de candidatos ainda não analisados."""

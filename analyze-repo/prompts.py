@@ -61,7 +61,8 @@ Formato:
 - Um parágrafo de visão geral (2 a 3 frases) sobre o projeto, SEM título.
 - Para cada pattern encontrado, uma seção `## <Nome do pattern>` com 1 a 3 frases de como ele funciona no projeto.
   Não escreva tabelas, nem para patterns não encontrados: o programa acrescenta as tabelas sozinho.
-- Cite classes SEMPRE entre crases (`Classe`) e SÓ as que aparecem nos achados.
+- Cite classes SEMPRE entre crases (`Classe`) e SÓ as que aparecem nos achados. Crases são só para nomes de classe:
+  os papéis (ex.: handler_interface) vão em texto normal, de preferência com palavras suas.
 No máximo ~250 palavras."""
 
 REVIEWER_PROMPT = f"""Você é um arquiteto sênior revisando um relatório de design patterns gerado automaticamente.
@@ -80,6 +81,7 @@ Os achados recebidos já foram julgados por detectores e por um verificador inde
 Verifique só o texto:
 - ele afirma algo que os achados não sustentam (pattern, papel ou comportamento inventado)?
 - ele ignora algum achado confirmado?
-- ele chama de pattern algo que está na lista de rejeitados?
+- ele chama de pattern algo que foi rejeitado PARA AQUELE pattern? (um tipo rejeitado como um pattern pode estar
+  confirmado em outro: compare sempre o par pattern + classe)
 Se houver candidato ainda não analisado que pareça essencial, liste o id EXATO dele em missing_files (máx. 5).
 Aprove se restarem apenas problemas cosméticos. Em feedback, no máximo 3 tópicos curtos."""

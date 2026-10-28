@@ -24,6 +24,17 @@ class ChainOfResponsibilityDetector(PatternDetector):
         'Variante: "encadeada" ou "lista".',
     )
 
+    def ajustar(self, cand, resultado):
+        """O pré-filtro montou o grupo só com tipos ligados à cadeia (handlers, subtipos, tipos das assinaturas).
+        A LLM decide SE há cadeia e a variante, mas varia de uma execução para outra ao listar os papéis;
+        por isso, achada a cadeia, os tipos do grupo que ela esqueceu entram como participantes."""
+        if resultado.encontrado:
+            for tipo in cand.tipos:
+                if tipo not in resultado.papeis:
+                    resultado.papeis[tipo] = "participante (apontado pelo pré-filtro)"
+                    resultado.classes.append(tipo)
+        return resultado
+
     def candidatos(self, index) -> list:
         candidatos = []
         for tipo in index.todos():
