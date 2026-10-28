@@ -11,7 +11,7 @@ from cache import CardCache
 from class_index import ClassIndex
 from detectors import DETECTORS
 from fonte_repositorio import Repository as FonteRepositorio
-from llm_client import ErroLLM, LIMITADOR, LimiteDeTokensAtingido, LLMClient
+from llm_client import ErroLLM, LIMITADOR, LimiteDeTokensAtingido, LLMClient, MENSAGEM_SEM_CONEXAO
 from prompts import (ANALYZER_PROMPT, PLANNER_DETECTORES_PROMPT, PLANNER_PROMPT, PROMPT_VERSION, REVIEWER_DETECTORES_PROMPT,
                      REVIEWER_PROMPT, WRITER_NARRATIVA_PROMPT, WRITER_PROMPT)
 from relatorio import (_agrupar, cards_dos_resultados, classes_fora_dos_resultados, montar_documento, montar_relatorio,
@@ -569,6 +569,8 @@ class DocAgents:
         """Chave inválida não é motivo para cair no plano B em silêncio: avisa o usuário."""
         if type(erro).__name__ in ("AuthenticationError", "PermissionDeniedError"):
             raise ErroLLM("A Groq recusou a chave de API (GROQ_API_KEY inválida ou sem permissão).")
+        if type(erro).__name__ == "APIConnectionError":
+            raise ErroLLM(MENSAGEM_SEM_CONEXAO)
 
 
 # ==== [Formatação das entradas dos prompts] ====

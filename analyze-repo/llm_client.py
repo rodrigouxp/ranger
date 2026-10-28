@@ -24,7 +24,17 @@ import re
 import threading
 import time
 
+# Usa os certificados do sistema (Windows/macOS) em vez do pacote do certifi. Sem isso, antivírus e redes que
+# interceptam HTTPS fazem toda chamada à Groq falhar com "CERTIFICATE_VERIFY_FAILED". Se faltar, segue sem.
+try:
+    import truststore
+    truststore.inject_into_ssl()
+except Exception:
+    pass
+
 MODELO_PADRAO = "openai/gpt-oss-120b"
+MENSAGEM_SEM_CONEXAO = ("Não foi possível conectar à Groq (APIConnectionError). Verifique a internet e o certificado SSL "
+                        "(antivírus ou proxy que intercepta HTTPS). Rode 'pip install truststore' e tente de novo.")
 PASTA_CACHE_PADRAO = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".cache")
 
 
@@ -208,6 +218,8 @@ class LLMClient:
         except Exception as erro:
             if type(erro).__name__ in ("AuthenticationError", "PermissionDeniedError"):
                 raise ErroLLM("A Groq recusou a chave de API (GROQ_API_KEY inválida ou sem permissão).")
+            if type(erro).__name__ == "APIConnectionError":   # sem conexão não adianta seguir: todas as chamadas falhariam
+                raise ErroLLM(MENSAGEM_SEM_CONEXAO)
             raise
         uso = resposta.usage
         LIMITADOR.ajustar(reserva, (uso.prompt_tokens + uso.completion_tokens) if uso else 0)
