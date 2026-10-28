@@ -10,7 +10,7 @@ o texto do prompt e, se precisar, o ajuste fino do Result.
 from abc import ABC, abstractmethod
 
 from estrutura import base_nome
-from llm import LimiteDeTokensAtingido
+from llm_client import LimiteDeTokensAtingido
 from result import Candidato, Result
 
 LEGENDA_OUTLINE = (

@@ -23,9 +23,9 @@ import tempfile
 
 from class_index import ClassIndex
 from detectors import DETECTORS
-from llm import ErroLLM
-from main import Orchestrator
-from repository import RepositoryError, abrir_repositorio
+from llm_client import ErroLLM
+from main_antigo import Orchestrator
+from fonte_repositorio import RepositoryError, abrir_repositorio
 
 REGEX_PACOTE = re.compile(r"^\s*package\s+([\w.]+)\s*;", re.M)
 

@@ -3,7 +3,7 @@
 Ele recebe SÓ a evidência bruta (outline e trechos) e o nome do padrão. Nunca vê a evidência,
 os papéis nem a confiança do detector, para não ser influenciado pelo raciocínio dele.
 """
-from llm import LimiteDeTokensAtingido
+from llm_client import LimiteDeTokensAtingido
 from result import Result
 
 VERSAO_PROMPT = "verificador-v2"

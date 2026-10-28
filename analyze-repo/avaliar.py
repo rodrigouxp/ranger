@@ -21,8 +21,8 @@ import os
 import sys
 
 from detectors import DETECTORS
-from llm import ErroLLM
-from repository import RepositoryError
+from llm_client import ErroLLM
+from fonte_repositorio import RepositoryError
 
 PASTA_GABARITOS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "gabaritos")
 GABARITOS_PADRAO = ["slf4j_api.json", "commons_chain2.json"]
@@ -128,7 +128,7 @@ def main(argv=None) -> int:
         print("Erro: --relatorio exige exatamente um --gabarito.", file=sys.stderr)
         return 2
 
-    from main import Orchestrator  # importado aqui para o --relatorio funcionar sem dependências de LLM
+    from main_antigo import Orchestrator  # importado aqui para o --relatorio funcionar sem dependências de LLM
     for caminho in caminhos:
         gabarito = carregar(caminho)
         try:

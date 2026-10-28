@@ -22,9 +22,9 @@ except ImportError:
 from class_index import ClassIndex
 from detectors import DETECTORS
 from grafo import despachar, montar_grafo
-from llm import ErroLLM, LLMClient, PASTA_CACHE_PADRAO
+from llm_client import ErroLLM, LLMClient, PASTA_CACHE_PADRAO
 from relatorio import formatar_markdown, formatar_texto, montar_relatorio, salvar_json
-from repository import RepositoryError, abrir_repositorio
+from fonte_repositorio import RepositoryError, abrir_repositorio
 from verificador import Verificador
 
 
