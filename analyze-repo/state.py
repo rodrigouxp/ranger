@@ -3,7 +3,7 @@ from typing import Annotated, Literal, TypedDict, get_args
 
 from pydantic import BaseModel, Field
 
-PatternName = Literal["State", "Facade", "Chain of Responsibility"]
+PatternName = Literal["State", "Facade", "Chain of Responsibility", "Composite", "Observer", "Decorator"]
 PATTERN_NAMES = get_args(PatternName)
 
 
@@ -55,7 +55,8 @@ class Pattern(BaseModel):
     evidence: str = Field(description="estrutura do código que comprova, máx. 15 palavras")
     name: PatternName
     role: str = Field(description="papel desta classe no pattern, ex.: Context, ConcreteState, Facade, Subsystem, "
-                                  "Handler, ConcreteHandler")
+                                  "Handler, ConcreteHandler, Component, Composite, Leaf, Subject, ConcreteObserver, "
+                                  "Decorator, ConcreteDecorator, ConcreteComponent")
     confidence: Literal["confirmado", "possivel"]
 
 
@@ -76,7 +77,7 @@ class Verdict(BaseModel):
     analysis: str = Field(description="estrutura vista no código que sustenta o veredito, máx. 20 palavras")
     verdict: Literal["confirmado", "possivel", "rejeitado"]
     lookalike: Literal["nenhum", "Adapter", "Decorator", "Proxy", "Strategy", "Mediator", "Composite",
-                       "Template Method", "Observer", "outro"] = Field(
+                       "Template Method", "Observer", "Iterator", "outro"] = Field(
         description="pattern que o código realmente lembra, se for outro")
     role: str = Field(description="papel da classe no pattern; vazio se rejeitado")
 

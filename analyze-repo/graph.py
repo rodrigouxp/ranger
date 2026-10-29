@@ -3,8 +3,6 @@ from langgraph.graph import END, START, StateGraph
 from agents import DocAgents
 from state import DocState
 
-
-# ==== [Criação do grafo] ====
 def build_graph(agents: DocAgents):
     graph = StateGraph(DocState)
 

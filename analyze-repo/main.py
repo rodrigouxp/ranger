@@ -3,11 +3,8 @@ import json
 import os
 from collections import defaultdict
 from pathlib import Path
-
 from dotenv import load_dotenv
 
-# Carrega o .env ao lado deste arquivo antes de importar o llm, que lê as variáveis na importação.
-# O .env traz a chave do provedor (GROQ_API_KEY ou GOOGLE_API_KEY) e, opcionalmente, REPO_PATH
 load_dotenv(Path(__file__).parent / ".env")
 
 from agents import DocAgents
@@ -15,8 +12,7 @@ from graph import build_graph
 from llm import build_models
 from repository import Repository
 
-# Repositório usado quando nenhum caminho é passado: REPO_PATH do .env ou o junit4 (relativo a esta pasta)
-DEFAULT_REPO = Path(__file__).parent / os.getenv("REPO_PATH", "../../junit4")
+DEFAULT_REPO = Path(__file__).parent / os.getenv("REPO_PATH")
 # Cache e fichas ficam nesta pasta (ignorados pelo .gitignore), seja qual for a pasta de onde se executa
 CACHE_DIR = Path(__file__).parent / ".doc_cache"
 CARDS_FILE = Path(__file__).parent / "analise.json"
@@ -36,11 +32,10 @@ def print_usage_report(usage: list[dict]):
           f"{sum(t[1] for t in totals.values()):>10}{sum(t[2] for t in totals.values()):>10}")
 
 
-# ==== [Argumentos] ====
 parser = argparse.ArgumentParser(description="Gera um relatório de design patterns de um repositório com múltiplos agentes")
 parser.add_argument("repo", nargs="?", default=str(DEFAULT_REPO.resolve()), help="caminho do repositório a analisar")
 parser.add_argument("--out", default="DOCUMENTACAO.md")
-parser.add_argument("--max-files", type=int, default=20)
+parser.add_argument("--max-files", type=int, default=30)
 parser.add_argument("--max-revisions", type=int, default=2)
 parser.add_argument("--concurrency", type=int, default=1, help="analyzers em paralelo (cuidado com rate limit)")
 parser.add_argument("--graph", action="store_true", help="só imprime o grafo em mermaid")

@@ -1,6 +1,6 @@
 import os
 import re
-from collections import defaultdict
+from collections import Counter, defaultdict
 
 from langchain_core.messages import HumanMessage, SystemMessage
 from langgraph.types import Send
@@ -18,7 +18,7 @@ from state import PATTERN_NAMES, AnalyzerInput, BatchAnalysis, DocState, Plan, R
 # raciocínio do gpt-oss). Um pedido maior que isso falha com 413 e repetir não adianta, então toda
 # entrada variável é limitada aqui. Medido em caracteres: código e caminhos dão ~2 a 3 caracteres por token.
 TREE_CHARS = 5000          # árvore enviada ao planner
-HINTS_CHARS = 2000         # candidatos da heurística enviados ao planner e ao reviewer; fichas de contexto do verifier
+HINTS_CHARS = 3500         # candidatos da heurística enviados ao planner e ao reviewer; fichas de contexto do verifier
 NOT_ANALYZED_CHARS = 2000  # árvore de não analisados enviada ao reviewer
 FILE_CHARS = 5000          # cada arquivo lido pelo analyzer
 BATCH_CHARS = 9000         # soma dos arquivos num lote do analyzer ou do verifier
@@ -32,7 +32,7 @@ CODE_PATH = re.compile(r"[\w./-]+\.(?:java|py|ts|tsx|js|jsx)\b")
 #        e o reviewer aprova, pede mais arquivos (volta ao analyzer) ou pede reescrita (volta ao writer)
 class DocAgents:
 
-    def __init__(self, repository: Repository, models: dict, max_files: int = 20,
+    def __init__(self, repository: Repository, models: dict, max_files: int = 30,
                  max_revisions: int = 2, cache_dir: str = ".doc_cache"):
         self.repo = repository
         self.models = models
@@ -126,9 +126,12 @@ class DocAgents:
         verdicts, usages = {}, []
         for name in PATTERN_NAMES:
             claimed = [c["path"] for c in pending if any(p["name"] == name for p in c["patterns"])]
-            # o analyzer também deixa passar patterns: confere os arquivos que a heurística apontou e ele não citou
-            suspects = [c["path"] for c in pending
-                        if c["path"] not in claimed and name in state["hints"].get(c["path"], [])]
+            # o analyzer também deixa passar patterns: confere os arquivos que a heurística apontou e ele não citou,
+            # e os parentes por herança de quem já cita o pattern (papéis sem sinal, como a classe abstrata Beverage)
+            members = [c["path"] for c in state["cards"] if any(p["name"] == name for p in c["patterns"])]
+            relatives = set(self._relatives(members, state["files"]))
+            suspects = [c["path"] for c in pending if c["path"] not in claimed
+                        and (name in state["hints"].get(c["path"], []) or c["path"] in relatives)]
             # ordena por pasta para cada lote cobrir poucas instâncias
             for batch in self._batches(sorted(claimed + suspects, key=folder), state["files"]):
                 body = "\n\n".join(f"=== {p} ===\n{self.repo.read_file(p, FILE_CHARS)}" for p in batch)
@@ -193,7 +196,11 @@ class DocAgents:
         problems = check_paths(state["draft"], state["cards"], state["files"])
         approved = review.approved and not problems
         feedback = "\n".join(f"- {item}" for item in review.feedback + problems)
-        missing = without_copies(review.missing_files, not_analyzed, analyzed)
+        # os papéis que faltam nas instâncias já achadas vêm antes dos pedidos do LLM: completar um pattern
+        # (o Leaf de um Composite, um ConcreteDecorator) vale mais que abrir um candidato novo
+        members = [c["path"] for c in state["cards"] if c["patterns"]]
+        incomplete = self._relatives(members, state["files"], max_subtypes=2)
+        missing = without_copies(incomplete + review.missing_files, not_analyzed, analyzed)
         revision = state.get("revision", 0) + 1
         print(f"\n========================\n[reviewer] revisão {revision}\n - Aprovado: {approved}"
               f"\n - Feedback:\n{feedback}\n - Arquivos pedidos: {missing}\n========================\n")
@@ -217,6 +224,30 @@ class DocAgents:
         diagrams = uml.build(state["cards"], state["files"], self.repo)
         print(f"[diagrammer] {diagrams.count('```mermaid')} diagramas UML")
         return {"diagrams": diagrams}
+
+    # Arquivos da mesma pasta ligados por herança às classes dadas: supertipos e subtipos diretos. São os papéis que
+    # completam uma instância (CondimentDecorator -> Beverage, Mocha; MenuComponent -> MenuItem). Não usa LLM.
+    # max_subtypes conta os já analisados: com Milk e Mocha lidos, CondimentDecorator não pede Soy e Whip.
+    def _relatives(self, paths: list[str], files: dict[str, int], max_subtypes: int | None = None) -> list[str]:
+        outlines = {}   # caminho -> esboço, só das pastas das classes dadas
+        folders = {folder(p) for p in paths}
+        for p in files:
+            if folder(p) in folders and os.path.splitext(p)[1] in uml.LANGUAGES:
+                info = uml.outline(self.repo.read_file(p, max_chars=10**6), p)
+                if info:
+                    outlines[p] = info
+
+        found = []
+        for path in paths:
+            info = outlines.get(path)
+            if info is None:
+                continue
+            siblings = {p: o for p, o in outlines.items() if folder(p) == folder(path)}
+            parents = {t for t, _ in info["parents"]}
+            found += [p for p, o in siblings.items() if o["name"] in parents]
+            subtypes = [p for p, o in siblings.items() if info["name"] in {t for t, _ in o["parents"]}]
+            found += subtypes[:max_subtypes]
+        return [p for p in dict.fromkeys(found) if p not in paths]
 
     # Map-reduce: agrupa arquivos em lotes e cria um analyzer para cada lote (Send)
     def _send_batches(self, paths: list[str], state: DocState) -> list[Send]:
@@ -260,12 +291,15 @@ def apply_verdicts(card: dict, verdicts: dict) -> dict:
         elif claims[name]:   # suspeito rejeitado não vira nota: o analyzer nunca o citou
             lookalike = f" (lembra {v.lookalike})" if v.lookalike != "nenhum" else ""
             rejected.append(f"{name}{lookalike}: {v.analysis}")
+    # sem papel = só usa as classes do pattern (ex.: o main de uma demonstração), não participa dele
+    kept = [p for p in kept if p["role"].strip()]
     return {**card, "patterns": kept, "rejected": rejected, "verified": True}
 
 
 # Arquivos pedidos pelo reviewer, sem cópias: projetos de exemplo repetem a mesma classe em várias pastas
-# (versões evoluídas), e analisar cada cópia só duplica linhas no relatório. Máximo de 5.
-def without_copies(requested: list[str], not_analyzed: dict, analyzed: set[str]) -> list[str]:
+# (versões evoluídas), e analisar cada cópia só duplica linhas no relatório. Até 8: os papéis que completam as
+# instâncias mais os pedidos do LLM (máx. 5), e com 6 patterns são várias instâncias por completar.
+def without_copies(requested: list[str], not_analyzed: dict, analyzed: set[str], limit: int = 8) -> list[str]:
     seen = {os.path.basename(p) for p in analyzed}
     missing = []
     for path in requested:
@@ -273,25 +307,36 @@ def without_copies(requested: list[str], not_analyzed: dict, analyzed: set[str])
         if path in not_analyzed and name not in seen:
             seen.add(name)
             missing.append(path)
-    return missing[:5]
+    return missing[:limit]
 
 
-# Caminho que não existe no projeto, ou arquivo em linha de tabela cuja ficha não cita pattern nenhum.
+# Caminho que não existe no projeto, ou linha de tabela sem ficha que a sustente: na seção de um pattern (## Observer)
+# cada linha precisa de um arquivo cuja ficha cite esse pattern, e cada citação vale uma linha só. Pega linha sem
+# arquivo, classe de outro arquivo posta com o caminho de quem a menciona e pattern na seção errada.
 # Aceita caminho abreviado desde que seja o final de um caminho real. Fora das tabelas só confere o que tem "/",
 # para não confundir texto como "Node.js" com arquivo.
 def check_paths(draft: str, cards: list[dict], files: dict[str, int]) -> list[str]:
-    with_pattern = {c["path"] for c in cards if c["patterns"]}
-    problems = []
+    claims = {c["path"]: Counter(p["name"] for p in c["patterns"]) for c in cards}
+    used = Counter()   # (pattern, arquivo) -> linhas já escritas
+    problems, section, in_table = [], None, False
     for line in draft.splitlines():
-        in_table = line.lstrip().startswith("|")
+        if line.startswith("## "):
+            section = line[3:].strip() if line[3:].strip() in PATTERN_NAMES else None
+        is_row = line.lstrip().startswith("|")
+        header, in_table = is_row and not in_table, is_row   # a 1ª linha de cada tabela é o cabeçalho
+        cited = None
         for path in CODE_PATH.findall(line):
-            if not in_table and "/" not in path:
+            if not is_row and "/" not in path:
                 continue
             matches = [f for f in files if f == path or f.endswith("/" + path)]
             if not matches:
                 problems.append(f"o arquivo {path} não existe no projeto: use o caminho exato da ficha")
-            elif in_table and not with_pattern.intersection(matches):
-                problems.append(f"{path} está numa tabela, mas a ficha dele não cita nenhum pattern: remova a linha")
+            cited = cited or next((m for m in matches if claims.get(m, {}).get(section)), None)
+        if is_row and section and not header and not set(line.strip()) <= set("|:- "):
+            used[(section, cited)] += 1
+            if cited is None or used[(section, cited)] > claims[cited][section]:
+                problems.append(f"linha da tabela de {section} sem ficha que cite {section} (uma linha por citação, "
+                                f"classes só mencionadas não entram): remova {line.strip()[:90]}")
     return list(dict.fromkeys(problems))
 
 
@@ -330,6 +375,13 @@ def format_claims(cards: list[dict], name: str, folders: set[str]) -> str:
     return truncate(text, HINTS_CHARS) if text else "(nenhuma)"
 
 
+# Agrupados por pasta e patterns, como na árvore: com 6 patterns são dezenas de candidatos, e repetir o prefixo
+# de cada caminho fazia o truncate cortar o meio da lista (pastas inteiras sumiam)
 def format_hints(hints: dict[str, list[str]]) -> str:
-    text = "\n".join(f"{p}: {', '.join(names)}" for p, names in hints.items())
+    groups = defaultdict(lambda: defaultdict(list))   # pasta -> pattern -> arquivos
+    for path, names in hints.items():
+        for name in names:
+            groups[folder(path)][name].append(path.rpartition("/")[2])
+    text = "\n".join(f"{d}/: " + "; ".join(f"{name}: {' '.join(fs)}" for name, fs in by_name.items())
+                     for d, by_name in groups.items())
     return truncate(text, HINTS_CHARS) if text else "(nenhum)"

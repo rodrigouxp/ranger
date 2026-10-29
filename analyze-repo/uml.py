@@ -50,12 +50,17 @@ def outline(content: str, path: str) -> dict | None:
 
     parents = [(t, "extends") for t in _type_names(extends or "")]
     parents += [(t, "implements") for t in _type_names(implements or "")]
+    many = set()   # tipos guardados em coleção (List<Observer>, Component[]): Composite e Observer dependem disso
     if lang == "java":
-        refs = [t for f in JAVA_FIELD.findall(content) for t in _type_names(f)]
+        fields = JAVA_FIELD.findall(content)
+        refs = [t for f in fields for t in _type_names(f)]
+        many = {t for f in fields for t in _collection_types(f)}
         methods = [m for vis, typ, m in JAVA_METHOD.findall(content)
                    if (vis or kind == "interface") and typ not in KEYWORDS]
     elif lang == "ts":
-        refs = [t for f in TS_FIELD.findall(content) for t in _type_names(f)]
+        fields = TS_FIELD.findall(content)
+        refs = [t for f in fields for t in _type_names(f)]
+        many = {t for f in fields for t in _collection_types(f)}
         methods = TS_METHOD.findall(content)
     else:
         refs = PY_REF.findall(content)
@@ -63,11 +68,19 @@ def outline(content: str, path: str) -> dict | None:
 
     methods = [m for m in dict.fromkeys(methods) if m != cls and m not in KEYWORDS]
     stereotype = STEREOTYPES.get(kind) or ("abstract" if abstract else "")
-    return {"name": cls, "stereotype": stereotype, "parents": parents, "refs": refs, "methods": methods}
+    return {"name": cls, "stereotype": stereotype, "parents": parents, "refs": refs, "many": many,
+            "methods": methods}
 
 
 def _type_names(text: str) -> list[str]:
     return re.findall(r"\b[A-Z]\w*", text)
+
+
+# tipos de um campo que são elementos de coleção: os argumentos genéricos (ArrayList<X>) ou o tipo de um array (X[])
+def _collection_types(field: str) -> list[str]:
+    if "<" in field:
+        return _type_names(field[field.index("<"):])
+    return _type_names(field) if field.rstrip().endswith("[]") else []
 
 
 # ==== [Montagem dos diagramas] ====
@@ -140,7 +153,8 @@ def _render(members: dict[str, list[str]], instance_folder: str, index: dict, re
             continue
         edges += [f"  {parent} {'<|..' if how == 'implements' else '<|--'} {name}"
                   for parent, how in info["parents"] if parent in names]
-        edges += [f"  {name} --> {ref}" for ref in info["refs"] if ref in names and ref != name]
+        edges += [f"  {name} o-- \"*\" {ref}" if ref in info["many"] else f"  {name} --> {ref}"
+                  for ref in info["refs"] if ref in names and ref != name]
     return "\n".join(lines + list(dict.fromkeys(edges)))
 
 

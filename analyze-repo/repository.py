@@ -36,8 +36,17 @@ PATTERN_SIGNALS = {
     "Chain of Responsibility": re.compile(r"\b(?:next|successor|nextHandler)\s*[.;=)]|\bsetNext\s*\(|"
                                           r"\b(?:class|interface)\s+\w*(?:Handler|Chain|Filter|Interceptor|Middleware)\b"),
     "Facade": re.compile(r"\b(?:class|interface)\s+\w*Facade\b"),
+    "Composite": re.compile(r"\b(?:class|interface)\s+\w*(?:Composite|Component)\b|\bgetChild(?:ren)?\s*\(|"
+                            r"\b(?:add|remove)Child\s*\("),
+    "Observer": re.compile(r"\b(?:add|remove|register|attach|detach|subscribe)\w*(?:Observer|Listener)\s*\(|"
+                           r"\bnotify(?:All)?Observers?\s*\(|\bextends\s+Observable\b|"
+                           r"\b(?:class|interface)\s+\w*(?:Observer|Listener|Subject)\b"),
+    "Decorator": re.compile(r"\b(?:class|interface)\s+\w*(?:Decorator|Wrapper)\b|"
+                            r"\bextends\s+Filter(?:Input|Output)Stream\b"),
 }
 FACADE_MIN_PACKAGES = 5    # classe que coordena muitos pacotes diferentes também é candidata a Facade
+# supertipos declarados (Java/TS: extends/implements; Python: class X(Base):), sem os genéricos
+SUPERTYPES = re.compile(r"\b(?:extends|implements)\s+([\w\s,.]+?)\s*(?:<|\{|$)|^class\s+\w+\s*\(([^)]*)\)\s*:", re.M)
 HINT_EXTENSIONS = {".py", ".java", ".js", ".ts", ".tsx", ".jsx", ".gradle", ".prisma"}   # só código
 
 
@@ -79,6 +88,7 @@ class Repository:
             found = [name for name, regex in PATTERN_SIGNALS.items() if regex.search(content)]
             if "Facade" not in found and len(_packages(self.extract_imports(content, limit=100))) >= FACADE_MIN_PACKAGES:
                 found.append("Facade")
+            found += [name for name in sorted(_wraps_own_type(content)) if name not in found]
             if found:
                 hints[path] = found
         return hints
@@ -154,6 +164,22 @@ def _packages(imports: list[str]) -> set[str]:
         sep = "/" if "/" in imp else "."
         packages.add(imp.rpartition(sep)[0] or imp)
     return packages
+
+
+# Classe que guarda o próprio supertipo: uma coleção dele sugere Composite, uma referência única sugere Decorator
+# (ex.: Menu extends MenuComponent com ArrayList<MenuComponent>; CondimentDecorator extends Beverage com Beverage beverage)
+def _wraps_own_type(content: str) -> set[str]:
+    found = set()
+    for groups in SUPERTYPES.findall(content):
+        for base in re.findall(r"\b[A-Z]\w*", " ".join(groups)):
+            b = re.escape(base)
+            # o Composite também recebe o supertipo como parâmetro (add(Component c)): coleção tem precedência
+            if re.search(rf"<\s*{b}\s*>|\b{b}\s*\[\]|\[\s*{b}\s*\]", content):
+                found.add("Composite")
+            elif re.search(rf"\(\s*(?:final\s+)?{b}\s+\w+\s*\)|^\s*(?:(?:private|protected|public|final|readonly)\s+)*"
+                           rf"(?:{b}\s+\w+|\w+\s*:\s*{b})\s*;", content, re.M):
+                found.add("Decorator")
+    return found
 
 
 # pasta de um caminho relativo: cada pasta é tratada como uma instância separada de um pattern
