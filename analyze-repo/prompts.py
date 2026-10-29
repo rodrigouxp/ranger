@@ -1,8 +1,5 @@
 from state import PATTERN_NAMES
 
-# Mude quando alterar o ANALYZER_PROMPT (inclui PATTERN_CRITERIA) ou o schema Pattern, para invalidar o cache de fichas
-PROMPT_VERSION = "v6"
-
 PATTERNS = ", ".join(PATTERN_NAMES[:-1]) + " e " + PATTERN_NAMES[-1]
 SECTIONS = ", ".join(f"## {name}" for name in PATTERN_NAMES)
 
@@ -85,9 +82,9 @@ Verifique, comparando com as fichas:
 - toda classe, arquivo e papel citado existe nas fichas
 - a confiança de cada linha é a mesma da ficha, e nada listado em "descartados" aparece como encontrado
 - {PATTERNS} têm cada um sua seção (encontrado ou não encontrado)
-approved diz só se o relatório é fiel às fichas; problemas cosméticos não impedem a aprovação.
-O projeto é analisado por amostra: arquivos ainda não analisados NÃO são motivo para reprovar nem para feedback.
-Para ampliar a amostra, mesmo aprovando, liste em missing_files (máx. 5) os candidatos mais promissores ou os
+Em feedback entra só o que contradiz as fichas; problemas cosméticos não entram.
+O projeto é analisado por amostra: arquivos ainda não analisados e patterns não encontrados NÃO são feedback.
+Para ampliar a amostra, liste em missing_files (máx. 5) os candidatos mais promissores ou os
 arquivos que completam um pattern incompleto (falta um papel), com o caminho completo (pasta + "/" + arquivo)
 dos candidatos ou dos não analisados.
 Cada pasta é uma instância: um papel faltante se completa com arquivo da MESMA pasta. Não peça arquivo de mesmo

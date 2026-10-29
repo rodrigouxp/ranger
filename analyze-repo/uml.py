@@ -4,18 +4,16 @@ from collections import defaultdict
 
 from repository import folder
 
-# Diagramas de classes (Mermaid) das instâncias de pattern. Não usa LLM: classes, herança e associações
-# vêm do código por regex, então o diagrama só mostra o que existe; os papéis vêm das fichas já verificadas.
+# Diagramas de classes Mermaid, sem LLM: classes e relações vêm do código por regex, papéis vêm das fichas.
 
-MAX_CLASSES = 15    # classes por diagrama
-MAX_METHODS = 6     # métodos listados por classe que participa do pattern
+MAX_CLASSES = 15    # por diagrama
+MAX_METHODS = 6     # por classe do pattern
 
 # ==== [Extração por linguagem] ====
 DECL = re.compile(r"(abstract\s+)?\b(class|interface|enum)\s+(\w+)(?:<[^>{]*>)?\s*"
                   r"(?:extends\s+([^{]*?))?\s*(?:implements\s+([^{]*?))?\s*\{")
 PY_DECL = re.compile(r"^class\s+(\w+)\s*(?:\(([^)]*)\))?\s*:", re.M)
 
-# referências a outros tipos: campos (Java/TS) e anotações ou construções (Python)
 JAVA_FIELD = re.compile(r"^\s*(?:(?:private|protected|public|static|final|transient|volatile)\s+)*"
                         r"([A-Z][\w.]*(?:<[^;=()]*>)?(?:\[\])*)\s+\w+\s*(?:=[^;]*)?;", re.M)
 TS_FIELD = re.compile(r"^\s*(?:(?:private|protected|public|readonly|static)\s+)*\w+\??\s*:\s*([A-Z][^;=]*?)\s*[;=]", re.M)
@@ -26,14 +24,14 @@ JAVA_METHOD = re.compile(r"^\s*(public|protected)?\s*(?:(?:abstract|static|final
 TS_METHOD = re.compile(r"^\s*(?:(?:public|protected|async|static|abstract)\s+)*(\w+)\s*\([^)]*\)\s*(?::[^{;]+)?[{;]", re.M)
 PY_METHOD = re.compile(r"^\s+def\s+([a-z]\w*)\s*\(", re.M)
 
-# palavras que as regex de método capturam por engano (ex.: "if (x) {", "return foo();") e o construtor do TS
+# falsos métodos que as regex capturam ("if (x) {", "return foo();") e o construtor do TS
 KEYWORDS = {"if", "for", "while", "switch", "catch", "return", "new", "else", "throw", "super", "this", "function",
             "constructor"}
 STEREOTYPES = {"interface": "interface", "enum": "enumeration"}
 LANGUAGES = {".java": "java", ".ts": "ts", ".tsx": "ts", ".js": "ts", ".jsx": "ts", ".py": "py"}
 
 
-# Esboço da classe principal do arquivo (a de mesmo nome do arquivo, ou a primeira)
+# Esboço da classe principal do arquivo (a de mesmo nome, ou a primeira)
 def outline(content: str, path: str) -> dict | None:
     name, ext = os.path.splitext(os.path.basename(path))
     lang = LANGUAGES.get(ext)
@@ -50,7 +48,7 @@ def outline(content: str, path: str) -> dict | None:
 
     parents = [(t, "extends") for t in _type_names(extends or "")]
     parents += [(t, "implements") for t in _type_names(implements or "")]
-    many = set()   # tipos guardados em coleção (List<Observer>, Component[]): Composite e Observer dependem disso
+    many = set()   # tipos guardados em coleção (List<Observer>, Component[])
     if lang == "java":
         fields = JAVA_FIELD.findall(content)
         refs = [t for f in fields for t in _type_names(f)]
@@ -76,7 +74,7 @@ def _type_names(text: str) -> list[str]:
     return re.findall(r"\b[A-Z]\w*", text)
 
 
-# tipos de um campo que são elementos de coleção: os argumentos genéricos (ArrayList<X>) ou o tipo de um array (X[])
+# tipos dos elementos: argumentos genéricos (ArrayList<X>) ou tipo do array (X[])
 def _collection_types(field: str) -> list[str]:
     if "<" in field:
         return _type_names(field[field.index("<"):])
@@ -84,10 +82,10 @@ def _collection_types(field: str) -> list[str]:
 
 
 # ==== [Montagem dos diagramas] ====
-# Uma instância = um pattern numa pasta (ex.: State em state/gumballstate). Entram as classes das fichas e os
-# tipos do projeto que elas herdam ou referenciam (ex.: a interface State, os subsistemas de uma Facade).
+# Uma instância = um pattern numa pasta. Entram as classes das fichas e os tipos do projeto que elas herdam
+# ou referenciam (a interface State, os subsistemas de uma Facade).
 def build(cards: list[dict], files: dict[str, int], repo) -> str:
-    index = defaultdict(list)   # nome da classe -> caminhos no projeto
+    index = defaultdict(list)   # nome da classe -> caminhos
     for path in files:
         name, ext = os.path.splitext(os.path.basename(path))
         if ext in LANGUAGES:
@@ -99,7 +97,7 @@ def build(cards: list[dict], files: dict[str, int], repo) -> str:
             role = p["role"] + ("?" if p["confidence"] == "possivel" else "")
             instances[(p["name"], folder(c["path"]))].setdefault(c["path"], []).append(role)
 
-    # cópias da mesma classe em pastas diferentes geram o mesmo diagrama: agrupa as pastas num título só
+    # cópias da mesma classe em pastas diferentes dão o mesmo diagrama: um título só
     diagrams = defaultdict(list)   # (pattern, diagrama) -> pastas
     for (pattern, instance_folder), members in sorted(instances.items()):
         diagram = _render(members, instance_folder, index, repo)
@@ -124,7 +122,7 @@ def _render(members: dict[str, list[str]], instance_folder: str, index: dict, re
         info = outline(repo.read_file(path, max_chars=10**6), path)
         if info:
             classes[path] = info
-    # tipos referenciados pelas classes do pattern (sem expandir os deles)
+    # tipos referenciados pelas classes do pattern (um nível só)
     for info in list(classes.values()):
         for type_name in [t for t, _ in info["parents"]] + info["refs"]:
             path = resolve(type_name)
@@ -148,7 +146,7 @@ def _render(members: dict[str, list[str]], instance_folder: str, index: dict, re
         else:
             lines.append(f"  class {name}")
 
-        # relações entre tipos só referenciados (ex.: subsistema -> subsistema) não ajudam a ler o pattern
+        # só as relações das classes do pattern; entre tipos referenciados é ruído
         if path not in members:
             continue
         edges += [f"  {parent} {'<|..' if how == 'implements' else '<|--'} {name}"

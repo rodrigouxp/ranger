@@ -7,8 +7,7 @@ PatternName = Literal["State", "Facade", "Chain of Responsibility", "Composite",
 PATTERN_NAMES = get_args(PatternName)
 
 
-# Fichas acumulam entre os analyzers em paralelo; uma ficha com o mesmo caminho substitui a anterior
-# na mesma posição (é assim que o verifier devolve as fichas revisadas)
+# Junta as fichas dos analyzers paralelos; mesmo caminho substitui (é assim que o verifier devolve as revisadas)
 def merge_cards(old: list[dict], new: list[dict]) -> list[dict]:
     merged = {c["path"]: c for c in old}
     merged.update((c["path"], c) for c in new)
@@ -16,41 +15,38 @@ def merge_cards(old: list[dict], new: list[dict]) -> list[dict]:
 
 
 # ==== [Estado compartilhado do grafo] ====
-# Campos com Annotated[..., reducer] acumulam: os analyzers em paralelo somam suas fichas.
+# Campos com Annotated[..., reducer] acumulam em vez de sobrescrever.
 class DocState(TypedDict, total=False):
     files: dict[str, int]                         # caminho -> tamanho (scanner)
-    hints: dict[str, list[str]]                   # caminho -> patterns sugeridos pela regex (scanner)
-    project_hint: str                             # resumo do projeto em 1 frase (planner)
-    selected: list[str]                           # arquivos escolhidos para ler (planner)
-    cards: Annotated[list[dict], merge_cards]     # fichas por arquivo (analyzers, revisadas pelo verifier)
-    draft: str                                    # relatório gerado (writer)
-    written_cards: int                            # quantas fichas o writer já incorporou ao draft
+    hints: dict[str, list[str]]                   # caminho -> patterns sugeridos (scanner)
+    project_hint: str                             # resumo do projeto (planner)
+    selected: list[str]                           # arquivos a ler (planner)
+    cards: Annotated[list[dict], merge_cards]     # fichas (analyzer, revisadas pelo verifier)
+    draft: str                                    # relatório (writer)
+    written_cards: int                            # fichas já incorporadas ao draft (writer)
     feedback: str                                 # o que corrigir (reviewer)
-    missing: list[str]                            # arquivos que o reviewer pediu para analisar
-    approved: bool                                # (reviewer)
-    revision: int                                 # número de revisões feitas (reviewer)
-    diagrams: str                                 # seção Markdown com os diagramas UML (diagrammer)
-    usage: Annotated[list[dict], operator.add]    # tokens gastos por chamada (todos os nós)
+    missing: list[str]                            # arquivos pedidos (reviewer)
+    approved: bool                                # passou na conferência sem LLM (reviewer)
+    revision: int                                 # revisões feitas (reviewer)
+    diagrams: str                                 # diagramas UML (diagrammer)
+    usage: Annotated[list[dict], operator.add]    # tokens por chamada (todos)
 
 
-# Estado parcial enviado para cada analyzer via Send (map-reduce)
+# Entrada de cada analyzer via Send (map-reduce)
 class AnalyzerInput(TypedDict):
     batch: list[str]
     project_hint: str
 
 
 # ==== [Saídas estruturadas dos agentes] ====
-# Campos curtos e descrições objetivas: o schema também é enviado ao modelo e consome tokens.
-# Sem valores padrão: o modo estrito exige todos os campos obrigatórios (lista vazia continua válida).
+# O schema também vai para o modelo: descrições curtas. Sem valores padrão, que o modo estrito não aceita.
 
-# planner
 class Plan(BaseModel):
     project_hint: str = Field(description="1 frase: tipo de projeto e stack")
     files: list[str] = Field(description="caminhos exatos dos arquivos a ler, do mais ao menos importante")
 
 
-# analyzer: só os patterns que o projeto procura, o schema impede o modelo de relatar outros.
-# A evidência vem antes do nome: o modelo gera os campos em ordem, então descreve a estrutura antes de concluir.
+# A evidência vem antes do nome: o modelo gera em ordem, então descreve a estrutura antes de concluir.
 class Pattern(BaseModel):
     evidence: str = Field(description="estrutura do código que comprova, máx. 15 palavras")
     name: PatternName
@@ -71,7 +67,7 @@ class BatchAnalysis(BaseModel):
     cards: list[FileCard]
 
 
-# verifier: um veredito por arquivo para o pattern em análise
+# um veredito por arquivo para o pattern em análise
 class Verdict(BaseModel):
     path: str
     analysis: str = Field(description="estrutura vista no código que sustenta o veredito, máx. 20 palavras")
@@ -86,8 +82,7 @@ class Verification(BaseModel):
     verdicts: list[Verdict]
 
 
-# reviewer
+# só sugere: quem aprova é a conferência sem LLM
 class Review(BaseModel):
-    approved: bool
-    feedback: list[str] = Field(description="até 5 tópicos curtos com o que corrigir; lista vazia se aprovado")
+    feedback: list[str] = Field(description="até 5 tópicos curtos com o que corrigir; lista vazia se está fiel às fichas")
     missing_files: list[str] = Field(description="arquivos ainda não analisados essenciais para a doc")

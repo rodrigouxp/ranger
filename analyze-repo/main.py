@@ -13,8 +13,7 @@ from llm import build_models
 from repository import Repository
 
 DEFAULT_REPO = Path(__file__).parent / os.getenv("REPO_PATH")
-# Cache e fichas ficam nesta pasta (ignorados pelo .gitignore), seja qual for a pasta de onde se executa
-CACHE_DIR = Path(__file__).parent / ".doc_cache"
+# ao lado deste arquivo, de onde quer que se execute
 CARDS_FILE = Path(__file__).parent / "analise.json"
 
 
@@ -35,8 +34,6 @@ def print_usage_report(usage: list[dict]):
 parser = argparse.ArgumentParser(description="Gera um relatório de design patterns de um repositório com múltiplos agentes")
 parser.add_argument("repo", nargs="?", default=str(DEFAULT_REPO.resolve()), help="caminho do repositório a analisar")
 parser.add_argument("--out", default="DOCUMENTACAO.md")
-parser.add_argument("--max-files", type=int, default=30)
-parser.add_argument("--max-revisions", type=int, default=2)
 parser.add_argument("--concurrency", type=int, default=1, help="analyzers em paralelo (cuidado com rate limit)")
 parser.add_argument("--graph", action="store_true", help="só imprime o grafo em mermaid")
 args = parser.parse_args()
@@ -45,13 +42,7 @@ if not Path(args.repo).is_dir():
     parser.error(f"pasta não encontrada: {Path(args.repo).resolve()}")
 
 # ==== [Montagem do grafo] ====
-agents = DocAgents(
-    repository=Repository(root_dir=args.repo),
-    models=build_models(),
-    max_files=args.max_files,
-    max_revisions=args.max_revisions,
-    cache_dir=str(CACHE_DIR),
-)
+agents = DocAgents(repository=Repository(root_dir=args.repo), models=build_models())
 app = build_graph(agents)
 
 if args.graph:
@@ -62,21 +53,21 @@ if args.graph:
 initial_state = {"cards": [], "usage": [], "revision": 0, "feedback": ""}
 result = app.invoke(initial_state, config={"max_concurrency": args.concurrency, "recursion_limit": 50})
 
-# o relatório cobre uma amostra: deixa isso explícito em vez de o reviewer cobrar cobertura total
+# o relatório cobre uma amostra: deixa isso explícito
 scope = (f"> Escopo: {len(result['cards'])} de {len(result['files'])} arquivos analisados "
-         f"(amostra escolhida pelo planner; aumente com --max-files).\n\n")
+         f"(amostra escolhida pelo planner).\n\n")
 draft = scope + result["draft"]
 if result.get("diagrams"):
     draft += f"\n\n{result['diagrams']}\n"
 if not result.get("approved"):
-    # limite de revisões atingido: o relatório sai, mas sem parecer aprovado
+    # limite de revisões atingido: sai mesmo assim, com as pendências
     pending = "\n".join(f"> {line}" for line in result.get("feedback", "").splitlines())
     draft = f"> **Atenção:** esta versão não foi aprovada pelo revisor. Pendências:\n{pending}\n\n{draft}"
 
 with open(args.out, "w", encoding="utf-8") as f:
     f.write(draft)
 
-# Fichas estruturadas (pattern, papel, arquivo, evidência, confiança) para um futuro painel de evidências
+# fichas estruturadas, para consulta
 with open(CARDS_FILE, "w", encoding="utf-8") as f:
     json.dump(result["cards"], f, ensure_ascii=False, indent=2)
 

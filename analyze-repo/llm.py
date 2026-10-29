@@ -6,8 +6,8 @@ PROVIDER = os.getenv("LLM_PROVIDER", "groq")
 MODEL = os.getenv("LLM_MODEL", "openai/gpt-oss-120b")
 MODEL_FAST = os.getenv("LLM_MODEL_FAST", "openai/gpt-oss-20b")
 
-# O analyzer é o nó chamado mais vezes, então usa o modelo mais barato; o verifier confere o que ele achou
-# com o modelo forte. Planner/verifier/reviewer usam temperatura baixa (decisão), o writer um pouco mais (redação).
+# O analyzer é o mais chamado e usa o modelo barato; o verifier confere com o forte.
+# Temperatura baixa para decisões, um pouco mais alta para o writer redigir.
 def build_models() -> dict:
     return {
         "planner": _model(MODEL, 0.0),
@@ -21,32 +21,29 @@ def build_models() -> dict:
 def _model(name: str, temperature: float):
     extra = {}
     if PROVIDER == "groq" and "gpt-oss" in name:
-        # o raciocínio conta no limite de tokens/min; as tarefas aqui são simples, "low" basta
+        # o raciocínio conta no limite de tokens/min
         extra["reasoning_effort"] = "low"
-    # Em rate limit (429) a Groq informa quanto esperar e o SDK espera esse tempo antes de repetir:
-    # substitui o sleep(15) fixo do notebook. Com o limite gratuito apertado, são várias esperas.
+    # em 429 o SDK espera o tempo que a Groq indica e repete
     return init_chat_model(name, model_provider=PROVIDER, temperature=temperature, max_retries=10, **extra)
 
 
 # ==== [Chamadas] ====
-# Ambas devolvem (resposta, consumo de tokens) para o relatório de uso no final.
+# Devolvem (resposta, tokens gastos) para o relatório de uso.
 
 class InvalidOutput(ValueError):
     """O modelo respondeu fora do schema (JSON quebrado ou campos faltando)."""
 
 
 def invoke_structured(model, schema, messages, node: str):
-    # Na Groq, json_schema estrito restringe a geração ao schema: o JSON sai sempre válido,
-    # ao contrário da tool call padrão, em que o gpt-oss às vezes quebra o JSON
+    # na Groq, json_schema estrito restringe a geração ao schema (a tool call padrão às vezes quebra o JSON)
     kwargs = {"method": "json_schema", "strict": True} if PROVIDER == "groq" else {}
     runnable = model.with_structured_output(schema, include_raw=True, **kwargs)
 
-    # Saída fora do schema costuma ser acaso da amostragem: vale uma segunda tentativa
-    for attempt in range(2):
+    for attempt in range(2):   # saída inválida costuma ser acaso: vale repetir uma vez
         try:
             out = runnable.invoke(messages)
         except Exception as e:
-            # a Groq recusa com 400 quando o JSON gerado é inválido ou não bate com o schema
+            # a Groq recusa com 400 quando o JSON gerado não bate com o schema
             if "tool_use_failed" not in str(e) and "json_validate_failed" not in str(e):
                 raise
             error = e

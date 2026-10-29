@@ -2,16 +2,16 @@ import os
 import re
 from collections import defaultdict
 
-# Acesso ao repositório analisado. Nada aqui chama o LLM: é tudo determinístico e de graça.
+# Acesso ao repositório analisado. Nada aqui usa LLM.
 
 # ==== [Filtros do scanner] ====
 IGNORE_DIRS = {".git", "node_modules", "__pycache__", "target", "dist", "build",
-               ".venv", "venv", ".idea", ".vscode", "coverage", ".next", ".doc_cache",
+               ".venv", "venv", ".idea", ".vscode", "coverage", ".next",
                "test", "tests", "__tests__", "e2e", "migrations"}
 CODE_EXTENSIONS = (".java", ".py", ".js", ".ts", ".tsx", ".jsx", ".xml", ".yml", ".yaml",
                    ".json", ".md", ".prisma", ".sql", ".gradle", ".toml", ".cfg")
 IGNORE_FILES = {"package-lock.json", "yarn.lock", "pnpm-lock.yaml", "poetry.lock"}
-# testes não revelam a arquitetura e chegam a ser metade do repositório: cortá-los aqui economiza tokens
+# testes não revelam a arquitetura e podem ser metade do repositório
 TEST_FILE = re.compile(r"\.(spec|test)\.\w+$|^test_.*\.py$|_test\.py$")
 
 # ==== [Compactação do código] ====
@@ -28,8 +28,7 @@ IMPORT_PATTERNS = [
 ]
 
 # ==== [Heurística de patterns] ====
-# Sinais estruturais dos patterns procurados, achados por regex. Geram falso positivo de propósito:
-# só apontam candidatos para o planner, quem confirma é o analyzer lendo o código.
+# Sinais amplos de propósito: só apontam candidatos, quem confirma são os agentes.
 PATTERN_SIGNALS = {
     "State": re.compile(r"\b(?:class|interface|enum)\s+\w*State\b|\bsetState\s*\(|\bthis\.state\s*=|"
                         r"\bstate\s*=\s*new\b"),
@@ -44,10 +43,10 @@ PATTERN_SIGNALS = {
     "Decorator": re.compile(r"\b(?:class|interface)\s+\w*(?:Decorator|Wrapper)\b|"
                             r"\bextends\s+Filter(?:Input|Output)Stream\b"),
 }
-FACADE_MIN_PACKAGES = 5    # classe que coordena muitos pacotes diferentes também é candidata a Facade
-# supertipos declarados (Java/TS: extends/implements; Python: class X(Base):), sem os genéricos
+FACADE_MIN_PACKAGES = 5    # importar muitos pacotes também sugere Facade
+# extends/implements (Java/TS) ou class X(Base): (Python), sem genéricos
 SUPERTYPES = re.compile(r"\b(?:extends|implements)\s+([\w\s,.]+?)\s*(?:<|\{|$)|^class\s+\w+\s*\(([^)]*)\)\s*:", re.M)
-HINT_EXTENSIONS = {".py", ".java", ".js", ".ts", ".tsx", ".jsx", ".gradle", ".prisma"}   # só código
+HINT_EXTENSIONS = {".py", ".java", ".js", ".ts", ".tsx", ".jsx", ".gradle", ".prisma"}
 
 
 class Repository:
@@ -55,7 +54,7 @@ class Repository:
     def __init__(self, root_dir: str):
         self.root_dir = root_dir
 
-    # caminho relativo -> tamanho de todos os arquivos relevantes
+    # caminho relativo -> tamanho
     def scan(self) -> dict[str, int]:
         files = {}
         for dirpath, dirnames, filenames in os.walk(self.root_dir):
@@ -69,7 +68,7 @@ class Repository:
                 files[rel] = os.path.getsize(full)
         return dict(sorted(files.items()))
 
-    # lê o arquivo já compactado: sem comentários, sem linhas em branco e truncado
+    # conteúdo sem comentários nem linhas em branco, truncado
     def read_file(self, path: str, max_chars: int = 6000) -> str:
         full_path = os.path.join(self.root_dir, path)
         if not os.path.exists(full_path):
@@ -78,7 +77,7 @@ class Repository:
             content = f.read()
         return truncate(strip_noise(content, os.path.splitext(path)[1]), max_chars)
 
-    # caminho -> patterns cujos sinais aparecem no arquivo
+    # caminho -> patterns sugeridos
     def pattern_hints(self, files: dict[str, int]) -> dict[str, list[str]]:
         hints = {}
         for path in files:
@@ -86,16 +85,15 @@ class Repository:
                 continue
             content = self.read_file(path, max_chars=10**6)
             found = [name for name, regex in PATTERN_SIGNALS.items() if regex.search(content)]
-            if "Facade" not in found and len(_packages(self.extract_imports(content, limit=100))) >= FACADE_MIN_PACKAGES:
+            if "Facade" not in found and len(_packages(self.extract_imports(content))) >= FACADE_MIN_PACKAGES:
                 found.append("Facade")
             found += [name for name in sorted(_wraps_own_type(content)) if name not in found]
             if found:
                 hints[path] = found
         return hints
 
-    # imports extraídos por regex: o LLM não precisa gastar tokens de saída com isso
     @staticmethod
-    def extract_imports(content: str, limit: int = 15) -> list[str]:
+    def extract_imports(content: str) -> list[str]:
         found = []
         for line in content.splitlines():
             for pattern in IMPORT_PATTERNS:
@@ -103,10 +101,10 @@ class Repository:
                 if match and match.group(1) not in found:
                     found.append(match.group(1))
                     break
-        return found[:limit]
+        return found
 
-    # árvore compacta: agrupa por diretório para não repetir o prefixo em cada linha.
-    # Se passar de max_chars, mostra menos arquivos por pasta ("+N") em vez de cortar pastas inteiras.
+    # Agrupa por pasta para não repetir o prefixo. Se não couber, mostra menos arquivos por pasta ("+N")
+    # em vez de cortar pastas inteiras.
     @staticmethod
     def compact_tree(files: dict[str, int], max_chars: int) -> str:
         by_dir = defaultdict(list)
@@ -146,7 +144,7 @@ def strip_noise(content: str, ext: str) -> str:
     return "\n".join(lines)
 
 
-# mantém o começo (imports, assinaturas) e o fim do arquivo, cortando o meio
+# mantém o começo (imports, assinaturas) e o fim, corta o meio
 def truncate(content: str, max_chars: int) -> str:
     if len(content) <= max_chars:
         return content
@@ -155,7 +153,7 @@ def truncate(content: str, max_chars: int) -> str:
     return f"{content[:head]}\n[... {omitted} caracteres omitidos ...]\n{content[-tail:]}"
 
 
-# pacotes distintos de uma lista de imports, ignorando a biblioteca padrão do Java
+# pacotes distintos, sem a biblioteca padrão do Java
 def _packages(imports: list[str]) -> set[str]:
     packages = set()
     for imp in imports:
@@ -166,14 +164,14 @@ def _packages(imports: list[str]) -> set[str]:
     return packages
 
 
-# Classe que guarda o próprio supertipo: uma coleção dele sugere Composite, uma referência única sugere Decorator
-# (ex.: Menu extends MenuComponent com ArrayList<MenuComponent>; CondimentDecorator extends Beverage com Beverage beverage)
+# Classe que guarda o próprio supertipo: coleção sugere Composite, referência única sugere Decorator
+# (Menu extends MenuComponent com ArrayList<MenuComponent>; CondimentDecorator extends Beverage com Beverage beverage)
 def _wraps_own_type(content: str) -> set[str]:
     found = set()
     for groups in SUPERTYPES.findall(content):
         for base in re.findall(r"\b[A-Z]\w*", " ".join(groups)):
             b = re.escape(base)
-            # o Composite também recebe o supertipo como parâmetro (add(Component c)): coleção tem precedência
+            # coleção primeiro: o Composite também recebe o supertipo como parâmetro em add(Component c)
             if re.search(rf"<\s*{b}\s*>|\b{b}\s*\[\]|\[\s*{b}\s*\]", content):
                 found.add("Composite")
             elif re.search(rf"\(\s*(?:final\s+)?{b}\s+\w+\s*\)|^\s*(?:(?:private|protected|public|final|readonly)\s+)*"
@@ -182,7 +180,7 @@ def _wraps_own_type(content: str) -> set[str]:
     return found
 
 
-# pasta de um caminho relativo: cada pasta é tratada como uma instância separada de um pattern
+# cada pasta é tratada como uma instância separada de um pattern
 def folder(path: str) -> str:
     return path.rpartition("/")[0] or "."
 
