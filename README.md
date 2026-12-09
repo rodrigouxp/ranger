@@ -102,15 +102,15 @@ flowchart LR
 flowchart TD
     main[main.py] --> analysis[analysis.py]
     api[api.py] --> analysis
-    analysis --> graph[graph.py]
+    analysis --> graphpy[graph.py]
     analysis --> agents[agents.py]
     analysis --> llm[llm.py]
     agents --> patterns[patterns.py]
-    graph --> agents
-    graph --> state[state.py]
+    graphpy --> agents
+    graphpy --> state[state.py]
     agents --> llm
     agents --> prompts[prompts.py]
-    agents --> repository
+    agents --> repository[repository.py]
     agents --> uml[uml.py]
     agents --> state
     prompts --> patterns
