@@ -4,3 +4,5 @@ langchain-groq>=1.0
 # langchain-google-genai>=3.0   # se usar LLM_PROVIDER=google_genai (Gemini, como no notebook)
 pydantic>=2
 python-dotenv>=1.0
+flask>=3.0                # API (api.py)
+flask-cors>=5.0

@@ -1,10 +1,11 @@
 import operator
-from typing import Annotated, Literal, TypedDict, get_args
+from typing import Annotated, Literal, TypedDict
 
 from pydantic import BaseModel, Field
 
-PatternName = Literal["State", "Facade", "Chain of Responsibility", "Composite", "Observer", "Decorator"]
-PATTERN_NAMES = get_args(PatternName)
+from patterns import PATTERN_NAMES
+
+PatternName = Literal[PATTERN_NAMES]   # todo o catálogo; o analyzer descarta os não escolhidos
 
 
 # Junta as fichas dos analyzers paralelos; mesmo caminho substitui (é assim que o verifier devolve as revisadas)
@@ -52,7 +53,8 @@ class Pattern(BaseModel):
     name: PatternName
     role: str = Field(description="papel desta classe no pattern, ex.: Context, ConcreteState, Facade, Subsystem, "
                                   "Handler, ConcreteHandler, Component, Composite, Leaf, Subject, ConcreteObserver, "
-                                  "Decorator, ConcreteDecorator, ConcreteComponent")
+                                  "Decorator, ConcreteDecorator, ConcreteComponent, Strategy, ConcreteStrategy, "
+                                  "Target, Adapter, Adaptee, Singleton, Command, ConcreteCommand, Invoker, Receiver")
     confidence: Literal["confirmado", "possivel"]
 
 

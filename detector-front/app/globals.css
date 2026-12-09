@@ -1,0 +1,137 @@
+@import "tailwindcss";
+
+:root {
+  --background: #f6f6f7;
+  --foreground: #18181b;
+  --surface: #ffffff;
+  --border: #e4e4e7;
+  --muted: #71717a;
+  --accent: #4f46e5;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-surface: var(--surface);
+  --color-border: var(--border);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #09090b;
+    --foreground: #f4f4f5;
+    --surface: #18181b;
+    --border: #27272a;
+    --muted: #a1a1aa;
+    --accent: #818cf8;
+  }
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans), system-ui, sans-serif;
+}
+
+@layer components {
+  .card {
+    @apply rounded-xl border border-border bg-surface p-4 sm:p-6;
+  }
+  .step {
+    @apply mb-4 text-lg font-semibold;
+  }
+  .input {
+    @apply min-w-0 rounded-lg border border-border bg-background px-3 py-2 outline-none focus:border-accent disabled:opacity-60;
+  }
+  .button {
+    @apply rounded-lg bg-accent px-4 py-2 font-medium text-white transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40;
+  }
+  .button-secondary {
+    @apply rounded-lg border border-border px-3 py-1.5 text-sm font-medium transition hover:border-accent;
+  }
+  .pattern {
+    @apply flex flex-col gap-1 rounded-lg border border-border p-3 text-left transition hover:border-accent disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-border;
+  }
+  .pattern-on {
+    @apply border-accent bg-accent/10 ring-1 ring-accent;
+  }
+  .badge {
+    @apply shrink-0 rounded-full bg-border px-2 py-0.5 text-xs whitespace-nowrap;
+  }
+  .badge-ok {
+    @apply bg-emerald-500/15 text-emerald-700 dark:text-emerald-300;
+  }
+  .badge-warn {
+    @apply bg-amber-500/15 text-amber-700 dark:text-amber-300;
+  }
+  .alert {
+    @apply rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-700 dark:text-red-300;
+  }
+  .dot {
+    @apply size-2.5 shrink-0 rounded-full border border-muted;
+  }
+  .dot-on {
+    @apply border-accent bg-accent;
+  }
+  .spinner {
+    @apply inline-block size-4 animate-spin rounded-full border-2 border-accent border-t-transparent;
+  }
+}
+
+/* Relatório em Markdown */
+.report {
+  @apply text-[0.95rem] leading-relaxed;
+}
+.report h2 {
+  @apply mt-8 mb-3 border-b border-border pb-1 text-xl font-semibold;
+}
+.report h3 {
+  @apply mt-6 mb-2 font-semibold;
+}
+.report p,
+.report ul,
+.report ol,
+.report blockquote {
+  @apply my-3;
+}
+.report ul {
+  @apply list-disc pl-6;
+}
+.report ol {
+  @apply list-decimal pl-6;
+}
+.report blockquote {
+  @apply border-l-4 border-border pl-4 text-muted;
+}
+.report hr {
+  @apply my-6 border-border;
+}
+.report table {
+  @apply my-3 w-full border-collapse text-sm;
+}
+.report th,
+.report td {
+  @apply border border-border px-2 py-1.5 text-left align-top;
+}
+.report th {
+  @apply bg-background font-semibold;
+}
+.report code {
+  @apply rounded bg-background px-1 font-mono text-[0.85em] break-words;
+}
+.report pre {
+  @apply my-3 overflow-x-auto rounded-lg bg-background p-3;
+}
+.report pre code {
+  @apply bg-transparent p-0;
+}
+.report .diagram {
+  @apply block overflow-x-auto font-sans;
+}
+.report .diagram svg {
+  @apply mx-auto h-auto max-w-full;
+}

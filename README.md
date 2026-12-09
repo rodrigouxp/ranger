@@ -1,7 +1,8 @@
 # Detector de design patterns com múltiplos agentes
 
 Analisa um repositório de código e gera um relatório em Markdown (`DOCUMENTACAO.md`) dizendo onde aparecem os
-patterns **State, Facade, Chain of Responsibility, Composite, Observer e Decorator**, com o papel de cada classe,
+patterns escolhidos entre **State, Facade, Chain of Responsibility, Composite, Observer, Decorator, Strategy,
+Adapter, Singleton e Command** ([`patterns.py`](analyze-repo/patterns.py)), com o papel de cada classe,
 a evidência no código e diagramas UML. É um grafo [LangGraph](https://langchain-ai.github.io/langgraph/) em que
 cada nó é um agente com uma tarefa só; parte dos nós usa LLM (Groq) e parte é código determinístico.
 
@@ -28,12 +29,25 @@ python main.py <caminho>    # analisa outro repositório
 python main.py --graph      # só imprime o grafo em Mermaid
 ```
 
-Opções: `--out` (arquivo do relatório) e `--concurrency` (analyzers em paralelo; o padrão 1 evita rate limit).
+Opções: `--patterns` (separados por vírgula; padrão: os 6 primeiros do catálogo), `--out` (arquivo do relatório)
+e `--concurrency` (analyzers em paralelo; o padrão 1 evita rate limit).
 Modelos e provedor vêm do `.env`: `LLM_MODEL` (padrão `openai/gpt-oss-120b`), `LLM_MODEL_FAST`
 (padrão `openai/gpt-oss-20b`) e `LLM_PROVIDER` (padrão `groq`; `google_genai` usa o Gemini).
 
 **Saídas:** `DOCUMENTACAO.md` (relatório + diagramas), `analyze-repo/analise.json` (fichas estruturadas) e, no
 terminal, os tokens gastos por agente.
+
+### API
+
+`python api.py` (em `analyze-repo/`; serve em `http://127.0.0.1:8000`). A interface web em Next.js fica em
+[`detector-front/`](detector-front/). O usuário informa o caminho de uma pasta
+local (absoluto ou relativo a `analyze-repo/`) e escolhe 3 patterns:
+
+1. `GET /patterns`: catálogo.
+2. `POST /scan {"path"}`: roda só o scanner; devolve quantos candidatos cada pattern tem.
+3. `POST /jobs {"path", "patterns"}`: inicia a análise (uma por vez) e devolve o `id`.
+4. `GET /jobs/{id}`: consulte até `status` ser `done` (com `result.report` em Markdown) ou `error`; `steps` lista
+   os nós já concluídos.
 
 ## Fluxo
 
@@ -86,10 +100,12 @@ flowchart LR
 
 ```mermaid
 flowchart TD
-    main[main.py] --> graph[graph.py]
-    main --> agents[agents.py]
-    main --> llm[llm.py]
-    main --> repository[repository.py]
+    main[main.py] --> analysis[analysis.py]
+    api[api.py] --> analysis
+    analysis --> graph[graph.py]
+    analysis --> agents[agents.py]
+    analysis --> llm[llm.py]
+    agents --> patterns[patterns.py]
     graph --> agents
     graph --> state[state.py]
     agents --> llm
@@ -97,17 +113,21 @@ flowchart TD
     agents --> repository
     agents --> uml[uml.py]
     agents --> state
-    prompts --> state
+    prompts --> patterns
+    state --> patterns
     uml --> repository
 ```
 
 | Arquivo | Papel |
 |---|---|
-| [`main.py`](analyze-repo/main.py) | Lê argumentos e `.env`, monta `DocAgents` + grafo, executa e grava as saídas |
+| [`main.py`](analyze-repo/main.py) | CLI: lê argumentos e `.env`, executa e grava as saídas |
+| [`api.py`](analyze-repo/api.py) | API Flask: candidatos por pattern, fila de análises e consulta do progresso |
+| [`analysis.py`](analyze-repo/analysis.py) | `run_analysis`: monta `DocAgents` + grafo com os patterns escolhidos, executa e monta o relatório |
+| [`patterns.py`](analyze-repo/patterns.py) | Catálogo: nome, resumo, critério estrutural e arquivos a ler de cada pattern |
 | [`graph.py`](analyze-repo/graph.py) | `build_graph`: registra os 7 nós, as arestas e as duas rotas condicionais |
 | [`agents.py`](analyze-repo/agents.py) | Classe `DocAgents` com um método por nó, as rotas (`dispatch_selected`, `route_after_review`) e as funções sem LLM (`apply_verdicts`, `check_paths`, `_relatives`, formatação dos prompts) |
-| [`state.py`](analyze-repo/state.py) | `DocState` (estado compartilhado) e os schemas Pydantic das respostas de cada agente; `PatternName` define os patterns procurados |
-| [`prompts.py`](analyze-repo/prompts.py) | Prompt de sistema de cada agente e os critérios estruturais de cada pattern, compartilhados por analyzer, verifier e reviewer |
+| [`state.py`](analyze-repo/state.py) | `DocState` (estado compartilhado) e os schemas Pydantic das respostas de cada agente |
+| [`prompts.py`](analyze-repo/prompts.py) | Prompt de sistema de cada agente, preenchido por `build_prompts` com os patterns escolhidos |
 | [`llm.py`](analyze-repo/llm.py) | Cria os modelos (`build_models`) e faz as chamadas; `invoke_structured` usa JSON schema estrito e tenta 2 vezes |
 | [`repository.py`](analyze-repo/repository.py) | Acesso ao repositório analisado: varredura, leitura compactada (sem comentários, truncada), heurística de patterns, árvore compacta |
 | [`uml.py`](analyze-repo/uml.py) | Extrai classes e relações por regex e monta os diagramas Mermaid |
@@ -129,6 +149,5 @@ Por isso toda entrada variável tem teto, em caracteres, no topo de `agents.py` 
 uma **amostra** do repositório e diz isso na primeira linha. Uma execução completa consome boa parte da cota
 diária do modelo forte; se ela acabar, a chamada falha com erro 429 (`tokens per day`).
 
-Para procurar outro pattern: acrescente o nome em `PatternName` (`state.py`), o critério estrutural em
-`PATTERN_CRITERIA` (`prompts.py`) e, se quiser, um sinal em `PATTERN_SIGNALS` (`repository.py`). O verifier, o
-writer, o reviewer e o diagrammer percorrem a lista sozinhos.
+Para acrescentar um pattern ao catálogo: uma entrada em `CATALOG` (`patterns.py`, com o critério estrutural) e um
+sinal em `PATTERN_SIGNALS` (`repository.py`). Os prompts e os agentes usam só os patterns escolhidos.

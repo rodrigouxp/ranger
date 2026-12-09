@@ -7,9 +7,10 @@ from langgraph.types import Send
 
 import llm
 import uml
-from prompts import ANALYZER_PROMPT, PLANNER_PROMPT, REVIEWER_PROMPT, VERIFIER_PROMPT, WRITER_PROMPT
+from patterns import PatternSpec
+from prompts import build_prompts
 from repository import Repository, folder, truncate
-from state import PATTERN_NAMES, AnalyzerInput, BatchAnalysis, DocState, Plan, Review, Verification
+from state import AnalyzerInput, BatchAnalysis, DocState, Plan, Review, Verification
 
 # A Groq gratuita aceita ~8000 tokens/min por modelo; pedido maior falha com 413
 TREE_CHARS = 5000        
@@ -28,9 +29,12 @@ CODE_PATH = re.compile(r"[\w./-]+\.(?:java|py|ts|tsx|js|jsx)\b")
 # o reviewer pode voltar ao analyzer (mais arquivos) ou ao writer (reescrita)
 class DocAgents:
 
-    def __init__(self, repository: Repository, models: dict):
+    # patterns: os escolhidos para esta análise
+    def __init__(self, repository: Repository, models: dict, patterns: list[PatternSpec]):
         self.repo = repository
         self.models = models
+        self.names = [p.name for p in patterns]
+        self.prompts = build_prompts(patterns, MAX_FILES)
 
     # ==== [1. Scanner] ====
     # Sem LLM: lista os arquivos e marca candidatos a pattern
@@ -38,7 +42,7 @@ class DocAgents:
         files = self.repo.scan()
         if not files:
             raise ValueError(f"Nenhum arquivo de código encontrado em {os.path.abspath(self.repo.root_dir)}")
-        hints = self.repo.pattern_hints(files)
+        hints = self.repo.pattern_hints(files, self.names)
         print(f"[scanner] {len(files)} arquivos relevantes, {len(hints)} candidatos a pattern")
         return {"files": files, "hints": hints}
 
@@ -47,7 +51,7 @@ class DocAgents:
     def planner(self, state: DocState) -> dict:
         files = state["files"]
         plan, usage = llm.invoke_structured(self.models["planner"], Plan, [
-            SystemMessage(PLANNER_PROMPT.format(max_files=MAX_FILES)),
+            SystemMessage(self.prompts["planner"]),
             HumanMessage(f"Árvore:\n{Repository.compact_tree(files, TREE_CHARS)}\n\n"
                          f"Candidatos:\n{format_hints(state['hints'])}"),
         ], "planner")
@@ -68,7 +72,7 @@ class DocAgents:
         body = "\n\n".join(f"=== {p} ===\n{self.repo.read_file(p, FILE_CHARS)}" for p in batch)
         try:
             result, usage = llm.invoke_structured(self.models["analyzer"], BatchAnalysis, [
-                SystemMessage(ANALYZER_PROMPT),
+                SystemMessage(self.prompts["analyzer"]),
                 HumanMessage(f"Contexto: {state['project_hint']}\n\n{body}"),
             ], "analyzer")
         except llm.InvalidOutput as e:
@@ -76,6 +80,8 @@ class DocAgents:
             return {"cards": []}
 
         cards = [c.model_dump() for c in result.cards if c.path in batch]
+        for c in cards:   # o schema aceita o catálogo inteiro: fica só o que foi escolhido
+            c["patterns"] = [p for p in c["patterns"] if p["name"] in self.names]
         print(f"[analyzer] lote de {len(batch)} arquivos, {len(cards)} fichas")
         return {"cards": cards, "usage": [usage]}
 
@@ -85,7 +91,7 @@ class DocAgents:
     def verifier(self, state: DocState) -> dict:
         pending = [c for c in state["cards"] if not c.get("verified")]
         verdicts, usages = {}, []
-        for name in PATTERN_NAMES:
+        for name in self.names:
             claimed = [c["path"] for c in pending if any(p["name"] == name for p in c["patterns"])]
             # suspeitos: apontados pela regex ou parentes por herança de quem cita o pattern (ex.: Beverage)
             members = [c["path"] for c in state["cards"] if any(p["name"] == name for p in c["patterns"])]
@@ -99,7 +105,7 @@ class DocAgents:
                 context = format_claims(state["cards"], name, {folder(p) for p in batch})
                 try:
                     result, usage = llm.invoke_structured(self.models["verifier"], Verification, [
-                        SystemMessage(VERIFIER_PROMPT),
+                        SystemMessage(self.prompts["verifier"]),
                         HumanMessage(f"Pattern: {name}\n\nFichas que citam o pattern:\n{context}\n\n"
                                      f"Suspeitos: {batch_suspects}\n\nCódigo:\n{body}"),
                     ], "verifier")
@@ -130,7 +136,7 @@ class DocAgents:
             parts.append("Reescreva corrigindo os pontos do feedback e mantendo o restante.")
 
         draft, usage = llm.invoke_text(self.models["writer"], [
-            SystemMessage(WRITER_PROMPT),
+            SystemMessage(self.prompts["writer"]),
             HumanMessage("\n\n".join(parts)),
         ], "writer")
         print(f"[writer] documentação gerada ({len(draft)} caracteres)")
@@ -144,14 +150,14 @@ class DocAgents:
         not_analyzed = {p: s for p, s in state["files"].items() if p not in analyzed}
         candidates = {p: h for p, h in state["hints"].items() if p not in analyzed}
         review, usage = llm.invoke_structured(self.models["reviewer"], Review, [
-            SystemMessage(REVIEWER_PROMPT),
+            SystemMessage(self.prompts["reviewer"]),
             HumanMessage(f"Fichas:\n{format_cards(state['cards'])}\n\n"
                          f"Candidatos não analisados:\n{format_hints(candidates)}\n\n"
                          f"Outros não analisados:\n{Repository.compact_tree(not_analyzed, NOT_ANALYZED_CHARS)}\n\n"
                          f"Documentação:\n{state['draft']}"),
         ], "reviewer")
 
-        problems = check_paths(state["draft"], state["cards"], state["files"])
+        problems = check_paths(state["draft"], state["cards"], state["files"], self.names)
         approved = not problems
         feedback = "\n".join(f"- {item}" for item in review.feedback + problems)
         # papéis que faltam nas instâncias achadas (Leaf, ConcreteDecorator) vêm antes dos pedidos do LLM
@@ -263,13 +269,13 @@ def without_copies(requested: list[str], not_analyzed: dict, analyzed: set[str],
 
 # Problemas no relatório: caminho inexistente, ou linha de tabela na seção de um pattern sem citação desse
 # pattern na ficha do arquivo (cada citação vale uma linha). Fora das tabelas só confere caminhos com "/".
-def check_paths(draft: str, cards: list[dict], files: dict[str, int]) -> list[str]:
+def check_paths(draft: str, cards: list[dict], files: dict[str, int], names: list[str]) -> list[str]:
     claims = {c["path"]: Counter(p["name"] for p in c["patterns"]) for c in cards}
     used = Counter()   # (pattern, arquivo) -> linhas
     problems, section, in_table = [], None, False
     for line in draft.splitlines():
         if line.startswith("## "):
-            section = line[3:].strip() if line[3:].strip() in PATTERN_NAMES else None
+            section = line[3:].strip() if line[3:].strip() in names else None
         is_row = line.lstrip().startswith("|")
         header, in_table = is_row and not in_table, is_row   # 1ª linha da tabela = cabeçalho
         cited = None

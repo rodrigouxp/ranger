@@ -42,6 +42,12 @@ PATTERN_SIGNALS = {
                            r"\b(?:class|interface)\s+\w*(?:Observer|Listener|Subject)\b"),
     "Decorator": re.compile(r"\b(?:class|interface)\s+\w*(?:Decorator|Wrapper)\b|"
                             r"\bextends\s+Filter(?:Input|Output)Stream\b"),
+    "Strategy": re.compile(r"\b(?:class|interface)\s+\w*(?:Strategy|Policy|Behaviou?r)\b|"
+                           r"\bset\w*(?:Strategy|Behaviou?r)\s*\("),
+    "Adapter": re.compile(r"\b(?:class|interface)\s+\w*Adapter\b|\b[aA]daptee\b"),
+    "Singleton": re.compile(r"\bgetInstance\s*\(|\bstatic\s+(?:volatile\s+)?\w+\s+\w*[iI]nstance\b|"
+                            r"\bdef\s+__new__\s*\("),
+    "Command": re.compile(r"\b(?:class|interface)\s+\w*Command\b|\bexecute\s*\(\s*\)|\bundo\s*\(\s*\)"),
 }
 FACADE_MIN_PACKAGES = 5    # importar muitos pacotes também sugere Facade
 # extends/implements (Java/TS) ou class X(Base): (Python), sem genéricos
@@ -77,8 +83,8 @@ class Repository:
             content = f.read()
         return truncate(strip_noise(content, os.path.splitext(path)[1]), max_chars)
 
-    # caminho -> patterns sugeridos
-    def pattern_hints(self, files: dict[str, int]) -> dict[str, list[str]]:
+    # caminho -> patterns sugeridos, só entre os nomes dados
+    def pattern_hints(self, files: dict[str, int], names) -> dict[str, list[str]]:
         hints = {}
         for path in files:
             if os.path.splitext(path)[1] not in HINT_EXTENSIONS:
@@ -88,6 +94,7 @@ class Repository:
             if "Facade" not in found and len(_packages(self.extract_imports(content))) >= FACADE_MIN_PACKAGES:
                 found.append("Facade")
             found += [name for name in sorted(_wraps_own_type(content)) if name not in found]
+            found = [name for name in found if name in names]
             if found:
                 hints[path] = found
         return hints
