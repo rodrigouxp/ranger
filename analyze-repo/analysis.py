@@ -4,27 +4,22 @@ from llm import build_models
 from patterns import select
 from repository import Repository
 
-# Uma análise completa, usada pela CLI (main.py) e pela API (api.py).
-
 
 class Cancelled(Exception):
     """O usuário pediu para parar a análise."""
 
 
-def build_app(repo_path: str, pattern_names):
-    agents = DocAgents(repository=Repository(root_dir=repo_path), models=build_models(),
-                       patterns=select(pattern_names))
-    return build_graph(agents)
-
-
-# Devolve o estado final com o relatório em "report".
+# Roda a análise e devolve o estado final com o relatório em "report".
 # on_event(evento) recebe o início e o fim de cada nó, para a interface mostrar o progresso real:
 #   {"type": "start", "node", "task", "detail"}  e  {"type": "end", "node", "task", "detail", "tokens"}
 # should_stop() é consultado a cada evento; se devolver True, a análise para com Cancelled.
-def run_analysis(repo_path: str, pattern_names, concurrency: int = 1, on_event=None, should_stop=None) -> dict:
-    app = build_app(repo_path, pattern_names)
-    state = {"cards": [], "usage": [], "revision": 0, "feedback": ""}
-    config = {"max_concurrency": concurrency, "recursion_limit": 50}
+def run_analysis(repo_path: str, pattern_names, on_event=None, should_stop=None) -> dict:
+    agents = DocAgents(Repository(root_dir=repo_path), build_models(), select(pattern_names))
+    app = build_graph(agents)
+
+    state = {"cards": [], "usage": []}
+    # 1 analyzer por vez: a conta grátis da Groq tem limite de tokens por minuto
+    config = {"max_concurrency": 1}
     # "tasks" avisa quando um nó começa e termina; "updates" traz o que ele mudou; "values", o estado inteiro
     for mode, chunk in app.stream(state, config=config, stream_mode=["tasks", "updates", "values"]):
         if should_stop and should_stop():
@@ -88,14 +83,14 @@ def describe_end(node: str, update: dict) -> str:
     return ""
 
 
-def build_report(result: dict) -> str:
+def build_report(state: dict) -> str:
     # o relatório cobre uma amostra: deixa isso explícito
-    report = (f"> Escopo: {len(result['cards'])} de {len(result['files'])} arquivos analisados "
-              f"(amostra escolhida pelo planner).\n\n{result['draft']}")
-    if result.get("diagrams"):
-        report += f"\n\n{result['diagrams']}\n"
-    if not result.get("approved"):
+    report = (f"> Escopo: {len(state['cards'])} de {len(state['files'])} arquivos analisados "
+              f"(amostra escolhida pelo planner).\n\n{state['draft']}")
+    if state.get("diagrams"):
+        report += f"\n\n{state['diagrams']}\n"
+    if not state.get("approved"):
         # limite de revisões atingido: sai mesmo assim, com as pendências
-        pending = "\n".join(f"> {line}" for line in result.get("feedback", "").splitlines())
+        pending = "\n".join(f"> {line}" for line in state.get("feedback", "").splitlines())
         report = f"> **Atenção:** esta versão não foi aprovada pelo revisor. Pendências:\n{pending}\n\n{report}"
     return report

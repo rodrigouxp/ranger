@@ -1,7 +1,7 @@
 # Detector de design patterns com múltiplos agentes
 
-Analisa um repositório de código e gera um relatório em Markdown (`DOCUMENTACAO.md`) dizendo onde aparecem os
-patterns escolhidos entre **State, Facade, Chain of Responsibility, Composite, Observer, Decorator, Strategy,
+Analisa um repositório de código e gera um relatório em Markdown dizendo onde aparecem os
+patterns escolhidos (até 3) entre **State, Facade, Chain of Responsibility, Composite, Observer, Decorator, Strategy,
 Adapter, Singleton e Command** ([`patterns.py`](analyze-repo/patterns.py)), com o papel de cada classe,
 a evidência no código e diagramas UML. É um grafo [LangGraph](https://langchain-ai.github.io/langgraph/) em que
 cada nó é um agente com uma tarefa só; parte dos nós usa LLM (Groq) e parte é código determinístico.
@@ -16,26 +16,15 @@ cd analyze-repo
 pip install -r requirements.txt
 ```
 
-Crie `analyze-repo/.env`:
+Crie `analyze-repo/.env` com a chave da Groq:
 
 ```
 GROQ_API_KEY=...
-REPO_PATH=../../Head-First-Design-Patterns   # repositório analisado, relativo a analyze-repo/
 ```
 
-```bash
-python main.py              # analisa REPO_PATH e grava DOCUMENTACAO.md na pasta atual
-python main.py <caminho>    # analisa outro repositório
-python main.py --graph      # só imprime o grafo em Mermaid
-```
-
-Opções: `--patterns` (separados por vírgula; padrão: os 6 primeiros do catálogo), `--out` (arquivo do relatório)
-e `--concurrency` (analyzers em paralelo; o padrão 1 evita rate limit).
-Modelos e provedor vêm do `.env`: `LLM_MODEL` (padrão `openai/gpt-oss-120b`), `LLM_MODEL_FAST`
+Modelos e provedor também vêm do `.env`: `LLM_MODEL` (padrão `openai/gpt-oss-120b`), `LLM_MODEL_FAST`
 (padrão `openai/gpt-oss-20b`) e `LLM_PROVIDER` (padrão `groq`; `google_genai` usa o Gemini).
-
-**Saídas:** `DOCUMENTACAO.md` (relatório + diagramas), `analyze-repo/analise.json` (fichas estruturadas) e, no
-terminal, os tokens gastos por agente.
+A análise roda pela API e pela interface abaixo (a CLI `main.py` saiu na simplificação).
 
 ### API
 
@@ -125,8 +114,7 @@ flowchart LR
 
 ```mermaid
 flowchart TD
-    main[main.py] --> analysis[analysis.py]
-    api[api.py] --> analysis
+    api[api.py] --> analysis[analysis.py]
     analysis --> graphpy[graph.py]
     analysis --> agents[agents.py]
     analysis --> llm[llm.py]
@@ -145,9 +133,8 @@ flowchart TD
 
 | Arquivo | Papel |
 |---|---|
-| [`main.py`](analyze-repo/main.py) | CLI: lê argumentos e `.env`, executa e grava as saídas |
 | [`api.py`](analyze-repo/api.py) | API Flask: candidatos por pattern, fila de análises e consulta do progresso |
-| [`analysis.py`](analyze-repo/analysis.py) | `run_analysis`: monta `DocAgents` + grafo com os patterns escolhidos, executa e monta o relatório |
+| [`analysis.py`](analyze-repo/analysis.py) | `run_analysis`: monta `DocAgents` + grafo com os patterns escolhidos, executa (avisando a interface do início e do fim de cada nó) e monta o relatório |
 | [`patterns.py`](analyze-repo/patterns.py) | Catálogo: nome, resumo, critério estrutural e arquivos a ler de cada pattern |
 | [`graph.py`](analyze-repo/graph.py) | `build_graph`: registra os 7 nós, as arestas e as duas rotas condicionais |
 | [`agents.py`](analyze-repo/agents.py) | Classe `DocAgents` com um método por nó, as rotas (`dispatch_selected`, `route_after_review`) e as funções sem LLM (`apply_verdicts`, `check_paths`, `_relatives`, formatação dos prompts) |
