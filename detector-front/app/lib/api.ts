@@ -8,7 +8,7 @@ export type Status = {
   model_fast: string;
   can_pick_folder: boolean;
   key_hint?: string;
-  online?: boolean;   // versão hospedada: só GitHub, chave fixa no servidor
+  online?: boolean;   // versão hospedada: só GitHub, e cada pessoa usa a própria chave (guardada no navegador)
 };
 export type Pattern = { name: string; summary: string };
 export type Catalog = { pick: number; patterns: Pattern[] };
@@ -59,12 +59,12 @@ export type Job = {
 };
 export type JobSummary = Pick<Job, "id" | "path" | "patterns" | "status" | "started" | "finished"> & { tokens: number };
 
-async function call<T>(path: string, body?: unknown): Promise<T> {
+async function call<T>(path: string, body?: unknown, extra?: Record<string, string>): Promise<T> {
   let res: Response;
   try {
     res = await fetch(`/api${path}`, {
       method: body !== undefined ? "POST" : "GET",
-      headers: body !== undefined ? { "Content-Type": "application/json" } : undefined,
+      headers: body !== undefined ? { "Content-Type": "application/json", ...extra } : undefined,
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
   } catch {
@@ -75,12 +75,32 @@ async function call<T>(path: string, body?: unknown): Promise<T> {
   return data as T;
 }
 
-export const getStatus = () => call<Status>("/status");
-export const saveKey = (key: string) => call<{ ok: true }>("/key", { key });
+// ==== Chave da Groq ====
+// Local: a API grava no .env do computador. Online: a chave fica só neste navegador (localStorage) e vai no
+// cabeçalho X-Groq-Key de cada análise; o servidor não guarda.
+const KEY_STORE = "ranger.groqKey";
+let online = false;
+const localKey = () => (typeof window === "undefined" ? "" : localStorage.getItem(KEY_STORE) ?? "");
+
+export const getStatus = async () => {
+  const s = await call<Status>("/status");
+  online = !!s.online;
+  if (!online) return s;
+  const key = localKey();
+  return { ...s, has_key: !!key, key_hint: key ? key.slice(-4) : undefined };
+};
+export const saveKey = async (key: string) => {
+  if (!online) return call<{ ok: true }>("/key", { key });
+  if (!/^[\w-]{20,}$/.test(key.trim())) throw new Error("essa chave não parece válida: copie de console.groq.com/keys");
+  localStorage.setItem(KEY_STORE, key.trim());
+  return { ok: true as const };
+};
+export const forgetKey = () => localStorage.removeItem(KEY_STORE);
 export const pickFolder = () => call<{ path: string | null }>("/pick-folder", {});
 export const getCatalog = () => call<Catalog>("/patterns");
 export const scan = (path: string) => call<Scan>("/scan", { path });
-export const startJob = (path: string, patterns: string[]) => call<{ id: string }>("/jobs", { path, patterns });
+export const startJob = (path: string, patterns: string[]) =>
+  call<{ id: string }>("/jobs", { path, patterns }, online ? { "X-Groq-Key": localKey() } : undefined);
 export const getJob = (id: string) => call<Job>(`/jobs/${id}`);
 export const listJobs = () => call<{ jobs: JobSummary[] }>("/jobs");
 export const cancelJob = (id: string) => call<{ ok: true }>(`/jobs/${id}/cancel`, {});

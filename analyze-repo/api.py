@@ -43,8 +43,9 @@ from repository import Repository
 #   POST /api/jobs/<id>/cancel  pede para parar
 #   GET  /api/jobs/<id>/file    código de um arquivo analisado, para o usuário conferir a evidência
 # Pensada para uso local: os caminhos são da máquina que roda o servidor.
-# Com LUPA_ONLINE=1 (versão hospedada, ex.: Render) ela só aceita repositórios do GitHub, não abre janela de
-# pastas e não deixa trocar a chave: a chave da Groq vem da variável de ambiente GROQ_API_KEY do servidor.
+# Com LUPA_ONLINE=1 (versão hospedada, ex.: Render) ela só aceita repositórios do GitHub e não abre janela de
+# pastas. A chave da Groq é de cada pessoa: fica no navegador dela e vem junto com o POST /api/jobs, no
+# cabeçalho X-Groq-Key. O servidor usa a chave só naquela análise e não grava em lugar nenhum.
 
 PICK = 3
 ONLINE = os.getenv("LUPA_ONLINE") == "1"
@@ -71,7 +72,7 @@ def error(status: int, message: str):
 
 @app.get("/api/status")
 def status():
-    key = os.getenv("GROQ_API_KEY", "")
+    key = "" if ONLINE else os.getenv("GROQ_API_KEY", "")   # online, a chave vem de cada pessoa
     return {"has_key": bool(key) or llm.PROVIDER != "groq",
             "provider": llm.PROVIDER, "model": llm.MODEL, "model_fast": llm.MODEL_FAST,
             "can_pick_folder": not ONLINE and can_pick_folder(),
@@ -79,13 +80,16 @@ def status():
             "online": ONLINE}
 
 
+KEY_FORMAT = re.compile(r"[\w-]{20,}")
+
+
 # A chave fica só no .env desta máquina (o .gitignore já o exclui)
 @app.post("/api/key")
 def save_key():
     if ONLINE:
-        return error(403, "na versão online a chave é configurada no servidor")
+        return error(403, "na versão online a chave fica no seu navegador, não no servidor")
     key = (request.get_json(silent=True) or {}).get("key", "").strip()
-    if not re.fullmatch(r"[\w-]{20,}", key):
+    if not KEY_FORMAT.fullmatch(key):
         return error(422, "essa chave não parece válida: copie de console.groq.com/keys")
     lines = ENV_FILE.read_text(encoding="utf-8").splitlines() if ENV_FILE.exists() else []
     lines = [l for l in lines if not l.startswith("GROQ_API_KEY=")] + [f"GROQ_API_KEY={key}"]
@@ -175,6 +179,9 @@ def scan():
 @app.post("/api/jobs")
 def create_job():
     body = request.get_json(silent=True) or {}
+    user_key = request.headers.get("X-Groq-Key", "").strip() if ONLINE else None
+    if ONLINE and not KEY_FORMAT.fullmatch(user_key):
+        return error(422, "cole sua chave da Groq na aba Chave da API")
     path, fail = body_path(body)
     if fail:
         return fail
@@ -184,13 +191,14 @@ def create_job():
     if (not isinstance(patterns, list) or not 1 <= len(set(patterns)) <= PICK
             or not set(patterns) <= set(PATTERN_NAMES)):
         return error(422, f"escolha de 1 a {PICK} patterns entre: {', '.join(PATTERN_NAMES)}")
-    if not status()["has_key"]:
+    if not ONLINE and not status()["has_key"]:
         return error(422, "falta a chave da Groq")
     job_id = uuid.uuid4().hex[:12]
     jobs[job_id] = {"id": job_id, "path": path, "patterns": patterns, "status": "queued",
                     "started": time.time(), "finished": None, "events": [], "steps": [],
                     "result": None, "error": None, "error_detail": None, "cancel": False}
-    executor.submit(run_job, jobs[job_id])
+    # a chave vai direto para a análise: não entra no job, que é salvo em disco e devolvido pela API
+    executor.submit(run_job, jobs[job_id], user_key)
     return {"id": job_id}, 202
 
 
@@ -247,7 +255,7 @@ def total_tokens(job: dict) -> int:
     return sum(e.get("tokens") or 0 for e in job.get("events", []))
 
 
-def run_job(job: dict):
+def run_job(job: dict, api_key: str | None = None):
     job["status"] = "running"
 
     def on_event(event: dict):
@@ -257,7 +265,8 @@ def run_job(job: dict):
             job["steps"].append(event["node"])   # compatível com a versão anterior da interface
 
     try:
-        result = run_analysis(job["path"], job["patterns"], on_event=on_event, should_stop=lambda: job["cancel"])
+        result = run_analysis(job["path"], job["patterns"], on_event=on_event, should_stop=lambda: job["cancel"],
+                              api_key=api_key)
         job["result"] = {"report": result["report"], "approved": result.get("approved"),
                          "feedback": result.get("feedback", ""), "cards": result.get("cards", []),
                          "usage": result.get("usage", []), "files": len(result.get("files", {})),

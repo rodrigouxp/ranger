@@ -6,6 +6,3 @@ services:
     plan: free
     dockerfilePath: ./Dockerfile
     healthCheckPath: /api/status
-    envVars:
-      - key: GROQ_API_KEY
-        sync: false   # o Render pede o valor na criação; nunca vai para o Git

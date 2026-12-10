@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   type Card, type Catalog, type Hit, type Job, type JobSummary, type Scan, type Status,
-  cancelJob, getCatalog, getFile, getJob, getStatus, listJobs, pickFolder, saveKey, scan, startJob,
+  cancelJob, forgetKey, getCatalog, getFile, getJob, getStatus, listJobs, pickFolder, saveKey, scan, startJob,
 } from "../lib/api";
 import { BRAIN_LABEL, STAGES, duration, fmt, stageStates } from "../lib/stages";
 import Logo from "../logo";
@@ -36,7 +36,7 @@ export default function App() {
 
   const refresh = () => listJobs().then((r) => setHistory(r.jobs)).catch(() => {});
   useEffect(() => {
-    getStatus().then((s) => { setStatus(s); if (!s.has_key && !s.online) setPage("chave"); }).catch((e) => setError(e.message));
+    getStatus().then((s) => { setStatus(s); if (!s.has_key) setPage("chave"); }).catch((e) => setError(e.message));
     getCatalog().then(setCatalog).catch((e) => setError(e.message));
     refresh();
   }, []);
@@ -107,7 +107,7 @@ export default function App() {
 
   const nav: [Page, string, React.ReactNode][] = [
     ["inicio", "Início", Icon.home], ["historico", "Análises anteriores", Icon.history],
-    ...(status?.online ? [] : [["chave", "Chave da API", Icon.key] as [Page, string, React.ReactNode]]),
+    ["chave", "Chave da API", Icon.key],
   ];
 
   return (
@@ -156,7 +156,7 @@ export default function App() {
           )}
           {page === "historico" && <HistoryPage jobs={history} onOpen={openPast} onNew={() => { restart(); setPage("inicio"); }} />}
           {page === "chave" && status && (
-            <KeyPage status={status} onSaved={() => getStatus().then((s) => { setStatus(s); setPage("inicio"); })} />
+            <KeyPage status={status} onSaved={() => getStatus().then((s) => { setStatus(s); setPage(s.has_key ? "inicio" : "chave"); })} />
           )}
         </main>
 
@@ -202,10 +202,7 @@ function StepRepo(p: { path: string; setPath: (v: string) => void; busy: string;
     <section className="hero-step">
       <h1>Qual repositório você quer analisar?</h1>
       <p className="lead">{p.online ? "Cole o endereço de um repositório público do GitHub." : "Uma pasta do seu computador ou o endereço de um repositório no GitHub."} O Ranger lê arquivos .java, .py, .ts e .js.</p>
-      {!p.hasKey && p.online && (
-        <div className="note">{Icon.key}<span>Esta versão online está sem chave da Groq configurada no servidor.</span></div>
-      )}
-      {!p.hasKey && !p.online && (
+      {!p.hasKey && (
         <div className="note">{Icon.key}<span>Antes de analisar, configure a chave da Groq.</span><button className="btn ghost sm" onClick={p.onKey}>Configurar</button></div>
       )}
       <form className="repo" onSubmit={(e) => { e.preventDefault(); p.onRead(); }}>
@@ -705,7 +702,9 @@ function KeyPage({ status, onSaved }: { status: Status; onSaved: () => void }) {
   return (
     <section className="page-step narrow">
       <h1>Chave da API</h1>
-      <p className="lead">Os agentes usam modelos da Groq, que tem plano gratuito. A chave fica salva só neste computador.</p>
+      <p className="lead">Os agentes usam modelos da Groq, que tem plano gratuito. {status.online
+        ? "Cada pessoa usa a própria chave: ela fica salva só neste navegador e vai junto com cada análise. O servidor não guarda."
+        : "A chave fica salva só neste computador."}</p>
       <div className={`keystate ${status.has_key ? "ok" : ""}`}>
         {status.has_key ? Icon.check : Icon.key}
         <span>{status.has_key ? <>Chave configurada, termina em <code>…{status.key_hint}</code></> : "Nenhuma chave configurada ainda"}</span>
@@ -715,6 +714,9 @@ function KeyPage({ status, onSaved }: { status: Status; onSaved: () => void }) {
         <div className="row"><input id="k" type="password" value={key} onChange={(e) => setKey(e.target.value)} placeholder="gsk_…" required />
           <button className="btn primary">Salvar</button></div>
         {err && <p className="err">{err}</p>}
+        {status.online && status.has_key && (
+          <p className="muted small"><button type="button" className="linkbtn" onClick={() => { forgetKey(); onSaved(); }}>Apagar a chave deste navegador</button></p>
+        )}
         <p className="muted small">Não tem? Crie grátis em <a href="https://console.groq.com/keys" target="_blank" rel="noreferrer">console.groq.com/keys</a>.</p>
       </form>
       <h3>Modelos configurados</h3>
