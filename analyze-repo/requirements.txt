@@ -6,3 +6,4 @@ pydantic>=2
 python-dotenv>=1.0
 flask>=3.0                # API (api.py)
 flask-cors>=5.0
+truststore>=0.9      # certificados do sistema (antivírus que inspeciona HTTPS)
