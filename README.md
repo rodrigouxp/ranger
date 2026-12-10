@@ -1,47 +1,49 @@
 # Detector de design patterns com múltiplos agentes
 
-Analisa um repositório de código e gera um relatório em Markdown (`DOCUMENTACAO.md`) dizendo onde aparecem os
-patterns escolhidos entre **State, Facade, Chain of Responsibility, Composite, Observer, Decorator, Strategy,
+Analisa um repositório de código e gera um relatório em Markdown dizendo onde aparecem 3 patterns escolhidos entre **State, Facade, Chain of Responsibility, Composite, Observer, Decorator, Strategy,
 Adapter, Singleton e Command** ([`patterns.py`](analyze-repo/patterns.py)), com o papel de cada classe,
 a evidência no código e diagramas UML. É um grafo [LangGraph](https://langchain-ai.github.io/langgraph/) em que
 cada nó é um agente com uma tarefa só; parte dos nós usa LLM (Groq) e parte é código determinístico.
 
-O código fica em [`analyze-repo/`](analyze-repo/). O notebook `6_LangGraph_AgentesMultiplos.ipynb` é o exemplo
+O backend (agentes + API Flask) fica em [`analyze-repo/`](analyze-repo/) e a interface web em Next.js em
+[`detector-front/`](detector-front/). O notebook `6_LangGraph_AgentesMultiplos.ipynb` é o exemplo
 da disciplina que serviu de base (loop writer → reviewer).
 
 ## Como rodar
 
+São dois processos: a API e o front.
+
+**1. API** (em `analyze-repo/`, serve em `http://127.0.0.1:8000`):
+
 ```bash
 cd analyze-repo
 pip install -r requirements.txt
+python api.py
 ```
 
-Crie `analyze-repo/.env`:
+Antes, crie `analyze-repo/.env` com a chave da Groq:
 
 ```
 GROQ_API_KEY=...
-REPO_PATH=../../Head-First-Design-Patterns   # repositório analisado, relativo a analyze-repo/
 ```
+
+**2. Front** (em `detector-front/`, abre em `http://localhost:3000`):
 
 ```bash
-python main.py              # analisa REPO_PATH e grava DOCUMENTACAO.md na pasta atual
-python main.py <caminho>    # analisa outro repositório
-python main.py --graph      # só imprime o grafo em Mermaid
+cd detector-front
+npm install
+npm run dev
 ```
 
-Opções: `--patterns` (separados por vírgula; padrão: os 6 primeiros do catálogo), `--out` (arquivo do relatório)
-e `--concurrency` (analyzers em paralelo; o padrão 1 evita rate limit).
-Modelos e provedor vêm do `.env`: `LLM_MODEL` (padrão `openai/gpt-oss-120b`), `LLM_MODEL_FAST`
-(padrão `openai/gpt-oss-20b`) e `LLM_PROVIDER` (padrão `groq`; `google_genai` usa o Gemini).
+O Next repassa `/api/*` para a API Flask (`API_URL`, padrão `http://127.0.0.1:8000`).
 
-**Saídas:** `DOCUMENTACAO.md` (relatório + diagramas), `analyze-repo/analise.json` (fichas estruturadas) e, no
-terminal, os tokens gastos por agente.
+Na página, informe o caminho de uma pasta local (absoluto ou relativo a `analyze-repo/`, ex.:
+`../../Head-First-Design-Patterns`), escolha 3 patterns e clique em **Analisar**. Ao terminar, o relatório
+(com os diagramas) aparece na página e pode ser baixado como `.md`. O terminal da API mostra o log de cada agente.
 
-### API
+### Endpoints
 
-`python api.py` (em `analyze-repo/`; serve em `http://127.0.0.1:8000`). A interface web em Next.js fica em
-[`detector-front/`](detector-front/). O usuário informa o caminho de uma pasta
-local (absoluto ou relativo a `analyze-repo/`) e escolhe 3 patterns:
+As análises ficam em memória (reiniciar a API as perde) e rodam uma por vez:
 
 1. `GET /patterns`: catálogo.
 2. `POST /scan {"path"}`: roda só o scanner; devolve quantos candidatos cada pattern tem.
@@ -100,8 +102,7 @@ flowchart LR
 
 ```mermaid
 flowchart TD
-    main[main.py] --> analysis[analysis.py]
-    api[api.py] --> analysis
+    api[api.py] --> analysis[analysis.py]
     analysis --> graphpy[graph.py]
     analysis --> agents[agents.py]
     analysis --> llm[llm.py]
@@ -120,9 +121,8 @@ flowchart TD
 
 | Arquivo | Papel |
 |---|---|
-| [`main.py`](analyze-repo/main.py) | CLI: lê argumentos e `.env`, executa e grava as saídas |
 | [`api.py`](analyze-repo/api.py) | API Flask: candidatos por pattern, fila de análises e consulta do progresso |
-| [`analysis.py`](analyze-repo/analysis.py) | `run_analysis`: monta `DocAgents` + grafo com os patterns escolhidos, executa e monta o relatório |
+| [`analysis.py`](analyze-repo/analysis.py) | `run_analysis`: monta `DocAgents` + grafo com os patterns escolhidos, executa (avisando cada nó concluído) e monta o relatório |
 | [`patterns.py`](analyze-repo/patterns.py) | Catálogo: nome, resumo, critério estrutural e arquivos a ler de cada pattern |
 | [`graph.py`](analyze-repo/graph.py) | `build_graph`: registra os 7 nós, as arestas e as duas rotas condicionais |
 | [`agents.py`](analyze-repo/agents.py) | Classe `DocAgents` com um método por nó, as rotas (`dispatch_selected`, `route_after_review`) e as funções sem LLM (`apply_verdicts`, `check_paths`, `_relatives`, formatação dos prompts) |
@@ -139,7 +139,7 @@ Todos os nós leem e escrevem o mesmo `DocState`. Cada nó devolve só os campos
 
 - `cards` (`merge_cards`): soma as fichas dos analyzers paralelos; ficha com o mesmo caminho substitui a anterior.
   É assim que o verifier devolve as fichas revisadas (marcadas com `verified`).
-- `usage` (`operator.add`): acumula os tokens de cada chamada para o relatório final.
+- `usage` (`operator.add`): acumula os tokens de cada chamada (devolvidos pela API em `result.usage`).
 
 ## Limites
 
