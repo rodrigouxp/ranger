@@ -15,13 +15,10 @@ from analysis import run_analysis
 from patterns import CATALOG, PATTERN_NAMES
 from repository import Repository
 
-# API para a interface web:
 #   GET  /patterns    catálogo para o usuário escolher
 #   POST /scan        roda só o scanner (sem LLM) numa pasta local
 #   POST /jobs        inicia a análise da pasta com 3 patterns
 #   GET  /jobs/<id>   consulte até status virar "done" ou "error"
-# O caminho é da máquina do servidor (absoluto ou relativo a analyze-repo/): para uso local.
-# As análises ficam em memória: reiniciar o servidor as perde.
 
 PICK = 3
 
@@ -37,7 +34,6 @@ executor = ThreadPoolExecutor(max_workers=1)
 
 def error(status: int, message: str):
     return jsonify(error=message), status
-
 
 # pasta do corpo da requisição, ou None se não existir
 def repo_path(body: dict) -> str | None:

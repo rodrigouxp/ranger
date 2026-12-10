@@ -7,13 +7,11 @@ from patterns import PATTERN_NAMES
 
 PatternName = Literal[PATTERN_NAMES]   # todo o catálogo; o analyzer descarta os não escolhidos
 
-
 # Junta as fichas dos analyzers paralelos; mesmo caminho substitui (é assim que o verifier devolve as revisadas)
 def merge_cards(old: list[dict], new: list[dict]) -> list[dict]:
     merged = {c["path"]: c for c in old}
     merged.update((c["path"], c) for c in new)
     return list(merged.values())
-
 
 # ==== [Estado compartilhado do grafo] ====
 # Campos com Annotated[..., reducer] acumulam em vez de sobrescrever.
