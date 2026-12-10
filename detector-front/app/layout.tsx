@@ -13,7 +13,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Detector de design patterns",
+  title: "Lupa: detector de design patterns",
   description: "Análise de design patterns em um projeto com múltiplos agentes",
 };
 

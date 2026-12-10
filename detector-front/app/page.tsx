@@ -1,14 +1,21 @@
 import Analyzer from "./analyzer";
 import { BRAIN_LABEL, STAGES } from "./lib/stages";
+import Logo from "./logo";
 
 export default function Home() {
   return (
     <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8 sm:px-6 sm:py-12">
       <header className="mb-8">
-        <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Detector de design patterns</h1>
-        <p className="mt-2 text-muted">
-          Sete agentes de IA leem um projeto e apontam onde aparecem os design patterns que você escolher, com o papel de
-          cada classe, a evidência no código e diagramas UML.
+        <div className="flex items-center gap-3">
+          <Logo size={48} />
+          <div>
+            <h1 className="font-display text-3xl font-bold tracking-tight sm:text-4xl">Lupa</h1>
+            <p className="text-sm text-muted">Detector de design patterns com agentes de IA</p>
+          </div>
+        </div>
+        <p className="mt-4 text-muted">
+          Sete agentes leem um projeto e apontam onde aparecem os design patterns que você escolher, com o papel de cada
+          classe, a evidência no código e diagramas UML. Cada achado vem com o recibo, para você conferir.
         </p>
 
         {/* capacidades e limites, antes do primeiro uso (Microsoft HAX, diretrizes 1 e 2) */}
