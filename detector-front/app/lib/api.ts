@@ -7,6 +7,8 @@ export type Status = {
   model: string;
   model_fast: string;
   can_pick_folder: boolean;
+  key_hint?: string;
+  online?: boolean;   // versão hospedada: só GitHub, chave fixa no servidor
 };
 export type Pattern = { name: string; summary: string };
 export type Catalog = { pick: number; patterns: Pattern[] };

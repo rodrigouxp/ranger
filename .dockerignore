@@ -1,0 +1,11 @@
+**/.env
+**/.venv
+**/__pycache__
+**/node_modules
+**/.next
+detector-front/out
+analyze-repo/.repos
+analyze-repo/execucoes
+analyze-repo/analise.json
+*.ipynb
+.git

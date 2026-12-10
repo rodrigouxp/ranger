@@ -49,6 +49,31 @@ local (absoluto ou relativo a `analyze-repo/`) e escolhe 3 patterns:
 4. `GET /jobs/{id}`: consulte até `status` ser `done` (com `result.report` em Markdown) ou `error`; `steps` lista
    os nós já concluídos.
 
+### App com interface (Lupa)
+
+```bash
+cd detector-front
+npm install
+npm run build:app
+cd ../analyze-repo
+python api.py
+```
+
+O `build:app` compila a interface em `detector-front/out/`, e o `api.py` serve tudo em `http://127.0.0.1:8000`
+(abre o navegador sozinho). Para mexer na interface com recarga automática: `python api.py --no-browser` em um
+terminal e `npm run dev` em `detector-front/` no outro (abre em `http://localhost:3000`).
+
+A interface fica em `detector-front/app/ui/`: `lupa.tsx` (telas), `scene.tsx` (animação dos agentes),
+`study.ts` (conteúdo da aba Estudar, baseado nos slides da disciplina), `icons.tsx` e `style.css`.
+
+### Versão online (Render)
+
+O `Dockerfile` compila a interface e sobe a API com `LUPA_ONLINE=1`. Nesse modo a API só aceita links públicos
+do GitHub, não abre janela de pastas e não deixa trocar a chave: a `GROQ_API_KEY` vem das variáveis do servidor.
+Para publicar: no Render, **New > Blueprint**, escolha este repositório (lê o `render.yaml`) e cole a chave da
+Groq quando pedir. No plano grátis o serviço dorme após 15 min sem uso e leva cerca de 1 min para acordar.
+As análises ficam visíveis para todo mundo que abre o link, e o histórico some quando o serviço reinicia.
+
 ## Fluxo
 
 ```mermaid

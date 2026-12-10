@@ -22,14 +22,6 @@ const nextConfig: NextConfig = {
   // a exportação estática ainda não aceita estas duas opções: ficam só no modo com servidor
   cacheComponents: !EXPORT,
   partialPrefetching: !EXPORT,
-  turbopack: {
-    rules: {
-      "*.css": {
-        loaders: ["@tailwindcss/turbopack"],
-        as: "*.css",
-      },
-    },
-  },
 };
 
 export default nextConfig;

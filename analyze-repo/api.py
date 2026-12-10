@@ -43,8 +43,11 @@ from repository import Repository
 #   POST /api/jobs/<id>/cancel  pede para parar
 #   GET  /api/jobs/<id>/file    código de um arquivo analisado, para o usuário conferir a evidência
 # Pensada para uso local: os caminhos são da máquina que roda o servidor.
+# Com LUPA_ONLINE=1 (versão hospedada, ex.: Render) ela só aceita repositórios do GitHub, não abre janela de
+# pastas e não deixa trocar a chave: a chave da Groq vem da variável de ambiente GROQ_API_KEY do servidor.
 
 PICK = 3
+ONLINE = os.getenv("LUPA_ONLINE") == "1"
 PORT = int(os.getenv("PORT", "8000"))
 STATIC = HERE.parent / "detector-front" / "out"
 RUNS = HERE / "execucoes"          # histórico: uma análise por arquivo .json
@@ -68,14 +71,19 @@ def error(status: int, message: str):
 
 @app.get("/api/status")
 def status():
-    return {"has_key": bool(os.getenv("GROQ_API_KEY")) or llm.PROVIDER != "groq",
+    key = os.getenv("GROQ_API_KEY", "")
+    return {"has_key": bool(key) or llm.PROVIDER != "groq",
             "provider": llm.PROVIDER, "model": llm.MODEL, "model_fast": llm.MODEL_FAST,
-            "can_pick_folder": can_pick_folder()}
+            "can_pick_folder": not ONLINE and can_pick_folder(),
+            "key_hint": key[-4:] if key and not ONLINE else None,   # só o final, para a pessoa reconhecer a chave
+            "online": ONLINE}
 
 
 # A chave fica só no .env desta máquina (o .gitignore já o exclui)
 @app.post("/api/key")
 def save_key():
+    if ONLINE:
+        return error(403, "na versão online a chave é configurada no servidor")
     key = (request.get_json(silent=True) or {}).get("key", "").strip()
     if not re.fullmatch(r"[\w-]{20,}", key):
         return error(422, "essa chave não parece válida: copie de console.groq.com/keys")
@@ -97,6 +105,8 @@ def can_pick_folder() -> bool:
 # A janela roda em outro processo: o tkinter não pode rodar fora da thread principal do Flask
 @app.post("/api/pick-folder")
 def pick_folder():
+    if ONLINE:
+        return error(403, "na versão online não dá para escolher uma pasta do seu computador")
     code = ("import tkinter as tk; from tkinter import filedialog; r = tk.Tk(); r.withdraw(); "
             "r.attributes('-topmost', True); print(filedialog.askdirectory(title='Pasta do projeto a analisar'))")
     try:
@@ -127,6 +137,11 @@ def resolve_path(raw: str) -> str | None:
 
 
 def body_path(body: dict):
+    raw = (body.get("path") or "").strip()
+    # online só vale link do GitHub, ou a pasta onde a própria API baixou um (a análise recebe o caminho do scan)
+    inside_clones = Path(raw).is_absolute() and CLONES.resolve() in Path(raw).resolve().parents
+    if ONLINE and not GITHUB.match(raw) and not inside_clones:
+        return None, error(422, "na versão online, cole o endereço de um repositório público do GitHub")
     try:
         return resolve_path(body.get("path", "")), None
     except FileNotFoundError:
@@ -299,6 +314,7 @@ def front(name: str = "index.html"):
 if __name__ == "__main__":
     url = f"http://127.0.0.1:{PORT}"
     print(f"\n  Detector de design patterns aberto em {url}\n  Para fechar, feche esta janela.\n")
-    if STATIC.exists() and "--no-browser" not in sys.argv:
+    if STATIC.exists() and not ONLINE and "--no-browser" not in sys.argv:
         threading.Timer(1.0, webbrowser.open, [url]).start()
-    app.run(port=PORT, threaded=True)
+    # online o servidor precisa ouvir em todas as interfaces; no PC, só nesta máquina
+    app.run(host="0.0.0.0" if ONLINE else "127.0.0.1", port=PORT, threaded=True)
