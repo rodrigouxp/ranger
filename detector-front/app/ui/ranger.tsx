@@ -36,9 +36,9 @@ export default function App() {
 
   const refresh = () => listJobs().then((r) => setHistory(r.jobs)).catch(() => {});
   useEffect(() => {
-    getStatus().then((s) => { setStatus(s); if (!s.has_key) setPage("chave"); }).catch((e) => setError(e.message));
+    // o histórico espera o status: online, ele depende dos ids guardados neste navegador
+    getStatus().then((s) => { setStatus(s); if (!s.has_key) setPage("chave"); refresh(); }).catch((e) => setError(e.message));
     getCatalog().then(setCatalog).catch((e) => setError(e.message));
-    refresh();
   }, []);
 
   // acompanha a análise; ao terminar, a página de resultado toma o lugar da de progresso
@@ -106,7 +106,7 @@ export default function App() {
   function restart() { setStep(1); setScanned(null); setSelected([]); setJob(null); setJobId(null); setPanel(null); }
 
   const nav: [Page, string, React.ReactNode][] = [
-    ["inicio", "Início", Icon.home], ["historico", "Análises anteriores", Icon.history],
+    ["inicio", "Análise", Icon.search], ["historico", "Análises anteriores", Icon.history],
     ["chave", "Chave da API", Icon.key],
   ];
 

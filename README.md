@@ -62,7 +62,8 @@ do GitHub e não abre janela de pastas. A chave da Groq é de cada pessoa: a aba
 só no navegador (`localStorage`) e ela vai no cabeçalho `X-Groq-Key` de cada análise. O servidor usa a chave
 naquela análise e não a grava (nem no histórico em `execucoes/`); a `GROQ_API_KEY` do servidor é ignorada online.
 Para publicar: no Render, **New > Blueprint** e escolha este repositório (lê o `render.yaml`). No plano grátis o serviço dorme após 15 min sem uso e leva cerca de 1 min para acordar.
-As análises ficam visíveis para todo mundo que abre o link, e o histórico some quando o serviço reinicia.
+Em **Análises anteriores**, cada navegador vê só as análises que ele iniciou (guarda os ids no `localStorage`
+e pede `GET /api/jobs?ids=...`). O histórico fica no disco do servidor e some quando o serviço reinicia.
 
 ## Fluxo
 

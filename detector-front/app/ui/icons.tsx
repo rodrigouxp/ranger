@@ -42,6 +42,7 @@ export function PatternIcon({ name, size = 24 }: { name: string; size?: number }
 
 export const Icon = {
   home: <Svg><path d="M4 11 12 4l8 7" /><path d="M6 10v10h12V10" /></Svg>,
+  search: <Svg><circle cx="11" cy="11" r="6.5" /><path d="m16 16 4.5 4.5" /></Svg>,
   history: <Svg><path d="M3.5 12a8.5 8.5 0 1 0 2.5-6" /><path d="M3 4v4h4" /><path d="M12 8v4l3 2" /></Svg>,
   key: <Svg><circle cx="8" cy="15" r="4" /><path d="m11 12 8-8M16 7l2 2M14 9l2 2" /></Svg>,
   folder: <Svg><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z" /></Svg>,
