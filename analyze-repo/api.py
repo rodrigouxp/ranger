@@ -38,7 +38,7 @@ from repository import Repository
 #   GET  /api/patterns          catálogo para o usuário escolher
 #   POST /api/scan              roda só o scanner (sem LLM) numa pasta local ou URL do GitHub
 #   POST /api/jobs              inicia a análise com 1 a 3 patterns
-#   GET  /api/jobs              análises anteriores (as salvas em disco)
+#   GET  /api/jobs              análises anteriores (as salvas em disco; online, só as dos ids pedidos)
 #   GET  /api/jobs/<id>         progresso (events) e, no fim, o resultado
 #   POST /api/jobs/<id>/cancel  pede para parar
 #   GET  /api/jobs/<id>/file    código de um arquivo analisado, para o usuário conferir a evidência
@@ -202,10 +202,16 @@ def create_job():
     return {"id": job_id}, 202
 
 
+# Online, cada navegador vê só as análises que ele mesmo iniciou: ele guarda os ids e manda em ?ids=a,b,c.
+# Sem ids, a lista online vem vazia (ninguém vê as análises dos outros). No PC, lista as 20 mais recentes.
 @app.get("/api/jobs")
 def list_jobs():
+    files = sorted(RUNS.glob("*.json"), reverse=True) if RUNS.exists() else []
+    if ONLINE:
+        ids = {i for i in request.args.get("ids", "").split(",") if re.fullmatch(r"\w+", i)}
+        files = [f for f in files if f.stem.rpartition("-")[2] in ids]
     saved = []
-    for file in sorted(RUNS.glob("*.json"), reverse=True)[:20] if RUNS.exists() else []:
+    for file in files[:20]:
         job = json.loads(file.read_text(encoding="utf-8"))
         saved.append({k: job.get(k) for k in ("id", "path", "patterns", "status", "started", "finished")}
                      | {"tokens": total_tokens(job)})

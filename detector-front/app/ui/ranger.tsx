@@ -36,9 +36,9 @@ export default function App() {
 
   const refresh = () => listJobs().then((r) => setHistory(r.jobs)).catch(() => {});
   useEffect(() => {
-    getStatus().then((s) => { setStatus(s); if (!s.has_key) setPage("chave"); }).catch((e) => setError(e.message));
+    // o histórico espera o status: online, ele depende dos ids guardados neste navegador
+    getStatus().then((s) => { setStatus(s); if (!s.has_key) setPage("chave"); refresh(); }).catch((e) => setError(e.message));
     getCatalog().then(setCatalog).catch((e) => setError(e.message));
-    refresh();
   }, []);
 
   // acompanha a análise; ao terminar, a página de resultado toma o lugar da de progresso

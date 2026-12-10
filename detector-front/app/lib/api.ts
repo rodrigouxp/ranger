@@ -99,10 +99,21 @@ export const forgetKey = () => localStorage.removeItem(KEY_STORE);
 export const pickFolder = () => call<{ path: string | null }>("/pick-folder", {});
 export const getCatalog = () => call<Catalog>("/patterns");
 export const scan = (path: string) => call<Scan>("/scan", { path });
-export const startJob = (path: string, patterns: string[]) =>
-  call<{ id: string }>("/jobs", { path, patterns }, online ? { "X-Groq-Key": localKey() } : undefined);
+// ==== Análises anteriores ====
+// Online, o navegador guarda os ids das análises que iniciou e só pede essas: cada pessoa vê só o próprio histórico.
+const JOBS_STORE = "ranger.myJobs";
+const myJobs = (): string[] => {
+  try { return JSON.parse(localStorage.getItem(JOBS_STORE) ?? "[]"); } catch { return []; }
+};
+
+export const startJob = async (path: string, patterns: string[]) => {
+  const r = await call<{ id: string }>("/jobs", { path, patterns }, online ? { "X-Groq-Key": localKey() } : undefined);
+  if (online) localStorage.setItem(JOBS_STORE, JSON.stringify([r.id, ...myJobs()].slice(0, 50)));
+  return r;
+};
 export const getJob = (id: string) => call<Job>(`/jobs/${id}`);
-export const listJobs = () => call<{ jobs: JobSummary[] }>("/jobs");
+export const listJobs = () =>
+  call<{ jobs: JobSummary[] }>(online ? `/jobs?ids=${myJobs().join(",")}` : "/jobs");
 export const cancelJob = (id: string) => call<{ ok: true }>(`/jobs/${id}/cancel`, {});
 export const getFile = (id: string, path: string) =>
   call<{ path: string; code: string }>(`/jobs/${id}/file?path=${encodeURIComponent(path)}`);
