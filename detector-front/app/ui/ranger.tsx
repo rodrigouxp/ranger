@@ -106,7 +106,7 @@ export default function App() {
   function restart() { setStep(1); setScanned(null); setSelected([]); setJob(null); setJobId(null); setPanel(null); }
 
   const nav: [Page, string, React.ReactNode][] = [
-    ["inicio", "Início", Icon.home], ["historico", "Análises anteriores", Icon.history],
+    ["inicio", "Análise", Icon.search], ["historico", "Análises anteriores", Icon.history],
     ["chave", "Chave da API", Icon.key],
   ];
 
