@@ -58,9 +58,10 @@ A interface fica em `detector-front/app/ui/`: `ranger.tsx` (telas), `scene.tsx` 
 ### Versão online (Render)
 
 O `Dockerfile` compila a interface e sobe a API com `LUPA_ONLINE=1`. Nesse modo a API só aceita links públicos
-do GitHub, não abre janela de pastas e não deixa trocar a chave: a `GROQ_API_KEY` vem das variáveis do servidor.
-Para publicar: no Render, **New > Blueprint**, escolha este repositório (lê o `render.yaml`) e cole a chave da
-Groq quando pedir. No plano grátis o serviço dorme após 15 min sem uso e leva cerca de 1 min para acordar.
+do GitHub e não abre janela de pastas. A chave da Groq é de cada pessoa: a aba **Chave da API** guarda a chave
+só no navegador (`localStorage`) e ela vai no cabeçalho `X-Groq-Key` de cada análise. O servidor usa a chave
+naquela análise e não a grava (nem no histórico em `execucoes/`); a `GROQ_API_KEY` do servidor é ignorada online.
+Para publicar: no Render, **New > Blueprint** e escolha este repositório (lê o `render.yaml`). No plano grátis o serviço dorme após 15 min sem uso e leva cerca de 1 min para acordar.
 As análises ficam visíveis para todo mundo que abre o link, e o histórico some quando o serviço reinicia.
 
 ## Fluxo

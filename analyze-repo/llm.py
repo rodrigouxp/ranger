@@ -8,18 +8,19 @@ MODEL_FAST = os.getenv("LLM_MODEL_FAST", "openai/gpt-oss-20b")
 
 # O analyzer é o mais chamado e usa o modelo barato; o verifier confere com o forte.
 # Temperatura baixa para decisões, um pouco mais alta para o writer redigir.
-def build_models() -> dict:
+# api_key: a chave de quem pediu a análise (versão online); sem ela, vale a GROQ_API_KEY do ambiente.
+def build_models(api_key: str | None = None) -> dict:
     return {
-        "planner": _model(MODEL, 0.0),
-        "analyzer": _model(MODEL_FAST, 0.0),
-        "verifier": _model(MODEL, 0.0),
-        "writer": _model(MODEL, 0.4),
-        "reviewer": _model(MODEL, 0.1),
+        "planner": _model(MODEL, 0.0, api_key),
+        "analyzer": _model(MODEL_FAST, 0.0, api_key),
+        "verifier": _model(MODEL, 0.0, api_key),
+        "writer": _model(MODEL, 0.4, api_key),
+        "reviewer": _model(MODEL, 0.1, api_key),
     }
 
 
-def _model(name: str, temperature: float):
-    extra = {}
+def _model(name: str, temperature: float, api_key: str | None = None):
+    extra = {"api_key": api_key} if api_key else {}
     if PROVIDER == "groq" and "gpt-oss" in name:
         # o raciocínio conta no limite de tokens/min
         extra["reasoning_effort"] = "low"

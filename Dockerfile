@@ -17,7 +17,7 @@ RUN pip install --no-cache-dir -r analyze-repo/requirements.txt gunicorn
 COPY analyze-repo/ analyze-repo/
 COPY --from=front /app/detector-front/out detector-front/out
 WORKDIR /app/analyze-repo
-# LUPA_ONLINE: só GitHub, sem janela de pastas, chave fixa (GROQ_API_KEY vem das variáveis do Render)
+# LUPA_ONLINE: só GitHub, sem janela de pastas; cada pessoa usa a própria chave da Groq (fica no navegador dela)
 ENV LUPA_ONLINE=1 PYTHONUNBUFFERED=1 PORT=8000
 # 1 processo só: as análises em andamento ficam na memória dele; as threads atendem várias pessoas ao mesmo tempo
 CMD gunicorn --workers 1 --threads 8 --timeout 120 --bind 0.0.0.0:$PORT api:app

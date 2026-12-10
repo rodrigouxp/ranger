@@ -13,8 +13,9 @@ class Cancelled(Exception):
 # on_event(evento) recebe o início e o fim de cada nó, para a interface mostrar o progresso real:
 #   {"type": "start", "node", "task", "detail"}  e  {"type": "end", "node", "task", "detail", "tokens"}
 # should_stop() é consultado a cada evento; se devolver True, a análise para com Cancelled.
-def run_analysis(repo_path: str, pattern_names, on_event=None, should_stop=None) -> dict:
-    agents = DocAgents(Repository(root_dir=repo_path), build_models(), select(pattern_names))
+# api_key: chave da Groq de quem pediu (versão online); None usa a do .env.
+def run_analysis(repo_path: str, pattern_names, on_event=None, should_stop=None, api_key=None) -> dict:
+    agents = DocAgents(Repository(root_dir=repo_path), build_models(api_key), select(pattern_names))
     app = build_graph(agents)
 
     state = {"cards": [], "usage": []}
