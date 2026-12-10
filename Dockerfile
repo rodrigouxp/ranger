@@ -1,4 +1,4 @@
-# Imagem da versão online da Lupa (Render). Dois estágios:
+# Imagem da versão online do Ranger (Render). Dois estágios:
 # 1) compila a interface Next.js em arquivos estáticos; 2) roda a API Flask, que serve a interface e os agentes.
 
 FROM node:22-slim AS front

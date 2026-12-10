@@ -49,7 +49,7 @@ local (absoluto ou relativo a `analyze-repo/`) e escolhe 3 patterns:
 4. `GET /jobs/{id}`: consulte até `status` ser `done` (com `result.report` em Markdown) ou `error`; `steps` lista
    os nós já concluídos.
 
-### App com interface (Lupa)
+### App com interface (Ranger)
 
 ```bash
 cd detector-front
@@ -63,7 +63,7 @@ O `build:app` compila a interface em `detector-front/out/`, e o `api.py` serve t
 (abre o navegador sozinho). Para mexer na interface com recarga automática: `python api.py --no-browser` em um
 terminal e `npm run dev` em `detector-front/` no outro (abre em `http://localhost:3000`).
 
-A interface fica em `detector-front/app/ui/`: `lupa.tsx` (telas), `scene.tsx` (animação dos agentes),
+A interface fica em `detector-front/app/ui/`: `ranger.tsx` (telas), `scene.tsx` (animação dos agentes),
 `study.ts` (conteúdo da aba Estudar, baseado nos slides da disciplina), `icons.tsx` e `style.css`.
 
 ### Versão online (Render)

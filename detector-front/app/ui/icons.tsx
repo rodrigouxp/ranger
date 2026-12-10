@@ -1,4 +1,4 @@
-// Ícones em traço (24 px) desenhados para a Lupa: um por padrão, mais os da interface.
+// Ícones em traço (24 px) desenhados para o Ranger: um por padrão, mais os da interface.
 // Cada ícone de padrão mostra a estrutura do padrão, não um objeto qualquer: ajuda a reconhecer de relance.
 import type { ReactNode } from "react";
 

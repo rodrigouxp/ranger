@@ -1,14 +1,13 @@
-// Marca Lupa: uma lente sobre um pequeno diagrama de classes (3 caixas ligadas), com a caixa achada marcada
-// pela cor de marca-texto, a mesma que destaca a classe no "Ver código".
+// Marca Ranger, logo "Trilha": três classes em UML subindo como pegadas, ligadas por um rastro pontilhado.
+// A última, preenchida, é onde o rastro leva: o padrão encontrado.
 export default function Logo({ size = 40 }: { size?: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 48 48" role="img" aria-label="Lupa">
-      <circle cx="20" cy="20" r="15" fill="var(--lens)" stroke="var(--brand)" strokeWidth="4" />
-      <rect x="15" y="9.5" width="10" height="7" rx="1.5" fill="var(--mark)" stroke="var(--ink-logo)" strokeWidth="1.6" />
-      <rect x="9" y="23.5" width="9" height="6.5" rx="1.5" fill="none" stroke="var(--ink-logo)" strokeWidth="1.6" />
-      <rect x="22" y="23.5" width="9" height="6.5" rx="1.5" fill="none" stroke="var(--ink-logo)" strokeWidth="1.6" />
-      <path d="M20 16.5v3.5M13.5 20h13M13.5 20v3.5M26.5 20v3.5" fill="none" stroke="var(--ink-logo)" strokeWidth="1.6" />
-      <path d="M31 31l10 10" stroke="var(--brand)" strokeWidth="6" strokeLinecap="round" />
+    <svg width={size} height={size} viewBox="0 0 64 64" role="img" aria-label="Ranger" fill="none"
+      stroke="var(--ink-logo)" strokeWidth="2.6" strokeLinejoin="round" strokeLinecap="round">
+      <path d="M20 45l5.5-6.5M41 25l5.5-6.5" strokeDasharray="0.1 4" />
+      <rect x="3" y="46" width="15" height="12" rx="1.6" /><path d="M3 50h15" />
+      <rect x="24.5" y="26" width="15" height="12" rx="1.6" /><path d="M24.5 30h15" />
+      <rect x="46" y="6" width="15" height="12" rx="1.6" fill="var(--ink-logo)" />
     </svg>
   );
 }

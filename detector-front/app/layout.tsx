@@ -2,12 +2,12 @@ import type { Metadata } from "next";
 import "./ui/style.css";
 
 export const metadata: Metadata = {
-  title: "Lupa: detector de design patterns",
+  title: "Ranger: detector de design patterns",
   description: "Sete agentes de IA leem um projeto e apontam onde aparecem os design patterns escolhidos, com evidência e UML",
 };
 
-// Fontes da identidade visual: Space Grotesk (títulos), Inter (texto) e JetBrains Mono (código)
-const FONTS = "https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap";
+// Fontes da identidade visual: IBM Plex Sans Condensed (títulos), Inter (texto) e IBM Plex Mono (código)
+const FONTS = "https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Condensed:wght@500;600;700&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap";
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (

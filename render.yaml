@@ -1,7 +1,7 @@
 # Blueprint do Render: no painel, New > Blueprint e escolha este repositório.
 services:
   - type: web
-    name: lupa
+    name: ranger
     runtime: docker
     plan: free
     dockerfilePath: ./Dockerfile

@@ -1,6 +1,6 @@
-import Lupa from "./ui/lupa";
+import Ranger from "./ui/ranger";
 
-// A interface inteira é um app em janela (app/ui/lupa.tsx); esta página só o monta.
+// A interface inteira é um app em janela (app/ui/ranger.tsx); esta página só o monta.
 export default function Home() {
-  return <Lupa />;
+  return <Ranger />;
 }

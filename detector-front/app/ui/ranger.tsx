@@ -1,6 +1,6 @@
 "use client";
 
-// Lupa: app em janela, com navegação e uma página por etapa. Fala com a API Flask (analyze-repo/api.py) em /api.
+// Ranger: app em janela, com navegação e uma página por etapa. Fala com a API Flask (analyze-repo/api.py) em /api.
 import { useEffect, useMemo, useState } from "react";
 import {
   type Card, type Catalog, type Hit, type Job, type JobSummary, type Scan, type Status,
@@ -68,7 +68,7 @@ export default function App() {
   // o título da aba mostra o progresso: dá para trabalhar em outra aba e voltar quando terminar
   useEffect(() => {
     const done = STAGES.filter((s) => states[s.node].done).length;
-    document.title = running ? `(${done}/7) Analisando · Lupa` : job?.status === "done" ? "✓ Análise concluída · Lupa" : "Lupa";
+    document.title = running ? `(${done}/7) Analisando · Ranger` : job?.status === "done" ? "✓ Análise concluída · Ranger" : "Ranger";
   }, [running, job, states]);
 
   async function readRepo(value = path) {
@@ -114,7 +114,7 @@ export default function App() {
     <div className="desk">
       <div className="window">
         <header className="titlebar">
-          <div className="brand"><Logo size={30} /><span>Lupa</span></div>
+          <div className="brand"><Logo size={30} /><span>Ranger</span></div>
           <nav aria-label="Principal">
             {nav.map(([id, label, icon]) => (
               <button key={id} className={`navbtn ${page === id ? "on" : ""}`} onClick={() => setPage(id)}
@@ -201,7 +201,7 @@ function StepRepo(p: { path: string; setPath: (v: string) => void; busy: string;
   return (
     <section className="hero-step">
       <h1>Qual repositório você quer analisar?</h1>
-      <p className="lead">{p.online ? "Cole o endereço de um repositório público do GitHub." : "Uma pasta do seu computador ou o endereço de um repositório no GitHub."} A Lupa lê arquivos .java, .py, .ts e .js.</p>
+      <p className="lead">{p.online ? "Cole o endereço de um repositório público do GitHub." : "Uma pasta do seu computador ou o endereço de um repositório no GitHub."} O Ranger lê arquivos .java, .py, .ts e .js.</p>
       {!p.hasKey && p.online && (
         <div className="note">{Icon.key}<span>Esta versão online está sem chave da Groq configurada no servidor.</span></div>
       )}
@@ -224,7 +224,7 @@ function StepRepo(p: { path: string; setPath: (v: string) => void; busy: string;
         <p className="hint">Quer testar? <button className="linkbtn" onClick={() => p.setPath(EXAMPLE)}>Use o Head First Design Patterns</button></p>
       )}
       <ul className="facts">
-        <li>{Icon.shield}<span><b>Sem custo nesta etapa.</b> Ao continuar, a Lupa só conta os arquivos e os candidatos, sem IA.</span></li>
+        <li>{Icon.shield}<span><b>Sem custo nesta etapa.</b> Ao continuar, o Ranger só conta os arquivos e os candidatos, sem IA.</span></li>
         <li>{Icon.files}<span><b>Amostra.</b> Os agentes leem até 30 arquivos escolhidos, não o projeto inteiro.</span></li>
         <li>{Icon.cpu}<span><b>Pode errar.</b> Um segundo agente confere cada achado, e você vê a evidência.</span></li>
       </ul>

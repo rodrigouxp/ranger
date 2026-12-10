@@ -5,7 +5,7 @@ import type { AgentEvent } from "../lib/api";
 import { STAGES, type StageState } from "../lib/stages";
 import { Icon } from "./icons";
 
-const COLOR: Record<string, string> = { forte: "var(--brand)", rápido: "#2fa4e7", código: "#7a8196", misto: "#5b5fe0" };
+const COLOR: Record<string, string> = { forte: "#e7e8ea", rápido: "#9a9ea6", código: "#5c6068", misto: "#c4c6cb" };
 
 export default function Scene({ states, events }: { states: Record<string, StageState>; events: AgentEvent[] }) {
   const running = STAGES.findIndex((s) => states[s.node].running.length);
@@ -26,7 +26,7 @@ export default function Scene({ states, events }: { states: Record<string, Stage
               <ellipse cx="32" cy="66" rx="22" ry="3" className="shadow" />
               <g className="body">
                 <rect x="17" y="30" width="30" height="26" rx="10" fill={COLOR[s.brain]} />
-                <circle cx="32" cy="19" r="11" fill="#ffe2c2" stroke="#12141c" strokeWidth="1.5" />
+                <circle cx="32" cy="19" r="11" fill="#d4d6da" stroke="#0e0f11" strokeWidth="1.5" />
                 <path d="M21.5 16c1-6 5.5-8.5 10.5-8.5S41.5 10 42.5 16c-3-2-6-2.6-10.5-2.6S24.5 14 21.5 16Z" fill="#12141c" />
                 {state === "wait" ? (
                   <path d="M26.5 21h4M33.5 21h4" stroke="#12141c" strokeWidth="1.6" strokeLinecap="round" />

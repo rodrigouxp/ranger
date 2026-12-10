@@ -37,8 +37,7 @@ function Diagram({ chart }: { chart: string }) {
   useEffect(() => {
     let active = true;
     import("mermaid").then(async ({ default: mermaid }) => {
-      const dark = window.matchMedia("(prefers-color-scheme: dark)").matches;
-      mermaid.initialize({ startOnLoad: false, theme: dark ? "dark" : "default" });
+      mermaid.initialize({ startOnLoad: false, theme: "dark" });   // o app é só em modo escuro
       try {
         const { svg } = await mermaid.render(id, chart);
         if (active) setSvg(svg);
